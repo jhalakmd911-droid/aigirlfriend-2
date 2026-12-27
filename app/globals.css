@@ -981,6 +981,61 @@ input:focus, textarea:focus, select:focus {
   font-size: 10px;
   background: rgba(153, 27, 27, 0.92);
   color: #fff;
+  max-width: 88vw;
+  text-align: center;
+}
+.ui-3d-loading {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f3e8ff;
+  background: rgba(24, 12, 58, 0.88);
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  pointer-events: none;
+}
+.ui-3d-cam-controls {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(20, 10, 48, 0.82);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+}
+.ui-3d-cam-controls button {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 180, 254, 0.35);
+  background: rgba(88, 28, 135, 0.55);
+  color: #f5f3ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ui-3d-cam-controls button:active {
+  transform: scale(0.94);
+}
+@keyframes uiSpin {
+  to { transform: rotate(360deg); }
+}
+.ui-spin {
+  animation: uiSpin 0.9s linear infinite;
 }
 .ui-ref-fullbody {
   position: absolute;
@@ -1045,6 +1100,26 @@ input:focus, textarea:focus, select:focus {
   border-radius: 999px;
   background: rgba(139, 92, 246, 0.3);
   color: #e9d5ff;
+}
+.ui-3d-clip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ui-3d-clip-chip {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  background: rgba(30, 16, 68, 0.72);
+  color: #e9d5ff;
+  cursor: pointer;
+}
+.ui-3d-clip-chip.active {
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  border-color: #f5d0fe;
+  color: #fff;
 }
 
 .ui-install-pill {

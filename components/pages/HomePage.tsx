@@ -62,7 +62,11 @@ import type {
 } from "@/lib/types";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { useVoiceEngine } from "@/hooks/useVoiceEngine";
-import Character3DStage, { type ModelInspectionStats } from "@/components/Character3DStage";
+import Character3DStage, {
+  type ModelInspectionStats,
+  type ModelLoadState,
+} from "@/components/Character3DStage";
+import { CHARACTER_MODEL_URLS } from "@/lib/characterModels";
 import {
   deleteCharacterModel,
   listStoredModelMeta,
@@ -144,6 +148,13 @@ export default function HomePage() {
   });
   const [activeModelRecord, setActiveModelRecord] = useState<StoredModelRecord | null>(null);
   const [modelStats, setModelStats] = useState<ModelInspectionStats | null>(null);
+  const [modelLoadState, setModelLoadState] = useState<ModelLoadState>({
+    status: "checking",
+    progress: 0,
+    url: CHARACTER_MODEL_URLS.maya,
+    message: null,
+  });
+  const [forcedClip, setForcedClip] = useState<string | null>(null);
 
   const [showSettingsPopup, setShowSettingsPopup] = useState(true);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -192,6 +203,7 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
+    setForcedClip(null);
     void loadCharacterModel(selectedId).then((rec) => {
       if (active) setActiveModelRecord(rec);
     });
@@ -199,6 +211,17 @@ export default function HomePage() {
       active = false;
     };
   }, [selectedId]);
+
+  const handleSelectCharacter = useCallback(
+    (nextId: CharacterId) => {
+      if (nextId === selectedId) return;
+      voice.stopSpeaking();
+      setForcedClip(null);
+      setModelStats(null);
+      setSelectedId(nextId);
+    },
+    [selectedId, voice]
+  );
 
   const handleUploadModel = useCallback(
     async (id: CharacterId, file: File) => {
@@ -429,7 +452,11 @@ export default function HomePage() {
   const activeEmotionEmoji = EMOTIONS.find((e) => e.id === activeSettings.emotionId)?.emoji || "😍";
 
   return (
-    <div className={`ui-root ${roseTheme ? "theme-rose" : ""} ${activeModelRecord ? "has-3d-model" : ""}`}>
+    <div
+      className={`ui-root ${roseTheme ? "theme-rose" : ""} ${
+        modelLoadState.status === "ready" ? "has-3d-model" : ""
+      }`}
+    >
       {/* Independent Single-Character 3D GLB/GLTF Stage (or supplied full-body reference preview) */}
       <Character3DStage
         characterId={selectedId}
@@ -441,7 +468,9 @@ export default function HomePage() {
         modelRecord={activeModelRecord}
         referenceFallbackPhoto={activeChar.photo}
         characterName={activeChar.name}
+        forcedClip={forcedClip}
         onModelInspected={setModelStats}
+        onLoadStateChange={setModelLoadState}
       />
 
       {/* Main single-page UI shell */}
@@ -543,7 +572,7 @@ export default function HomePage() {
                     type="button"
                     className={`ui-dropdown-item ${char.id === selectedId ? "active" : ""}`}
                     onClick={() => {
-                      setSelectedId(char.id);
+                      handleSelectCharacter(char.id);
                       setShowDropdown(false);
                     }}
                   >
@@ -613,7 +642,7 @@ export default function HomePage() {
                     if (char.id === selectedId) {
                       setActiveModal("profile");
                     } else {
-                      setSelectedId(char.id);
+                      handleSelectCharacter(char.id);
                     }
                   }}
                   title={
@@ -921,9 +950,15 @@ export default function HomePage() {
           voices={voice.voices}
           modelMeta={modelMetaMap[selectedId]}
           modelStats={modelStats}
+          modelLoadState={modelLoadState}
+          forcedClip={forcedClip}
+          onPreviewClip={setForcedClip}
           onUploadModel={(file) => void handleUploadModel(selectedId, file)}
           onRemoveModel={() => void handleRemoveModel(selectedId)}
-          onUpdateSettings={(patch) => updateCharSettings(selectedId, patch)}
+          onUpdateSettings={(patch) => {
+            if (patch.poseId) setForcedClip(null);
+            updateCharSettings(selectedId, patch);
+          }}
           onTestVoice={() =>
             speakForChar(
               selectedId,

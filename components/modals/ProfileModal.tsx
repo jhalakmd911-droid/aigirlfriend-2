@@ -5,7 +5,8 @@ import { getCharacterFaceStyle } from "@/lib/characters";
 import { CHAT_PROVIDERS, getProviderMeta } from "@/lib/providers";
 import type { CharacterConfig, CharacterRuntimeSettings } from "@/lib/types";
 import type { StoredModelMeta } from "@/lib/modelStore";
-import type { ModelInspectionStats } from "@/components/Character3DStage";
+import type { ModelInspectionStats, ModelLoadState } from "@/components/Character3DStage";
+import { CHARACTER_MODEL_URLS } from "@/lib/characterModels";
 
 interface ProfileModalProps {
   character: CharacterConfig;
@@ -15,6 +16,9 @@ interface ProfileModalProps {
   voices: SpeechSynthesisVoice[];
   modelMeta: StoredModelMeta | null;
   modelStats: ModelInspectionStats | null;
+  modelLoadState: ModelLoadState;
+  forcedClip: string | null;
+  onPreviewClip: (clip: string | null) => void;
   onUploadModel: (file: File) => void;
   onRemoveModel: () => void;
   onUpdateSettings: (patch: Partial<CharacterRuntimeSettings>) => void;
@@ -33,6 +37,9 @@ export default function ProfileModal({
   voices,
   modelMeta,
   modelStats,
+  modelLoadState,
+  forcedClip,
+  onPreviewClip,
   onUploadModel,
   onRemoveModel,
   onUpdateSettings,
@@ -198,20 +205,72 @@ export default function ProfileModal({
           <div className="ui-3d-slot-card">
             <div className="ui-3d-slot-head">
               <Box size={14} />
-              <span>{character.name} • Independent 3D Model Slot (.glb / .gltf)</span>
+              <span>
+                {character.name} • 3D Model ({CHARACTER_MODEL_URLS[character.id]})
+              </span>
             </div>
             <p className="ui-muted-note">
-              {modelMeta
-                ? `Loaded: ${modelMeta.name} (${(modelMeta.size / (1024 * 1024)).toFixed(2)} MB) — interactive Three.js 3D viewport active.`
-                : "Currently showing full-body reference identity preview. Upload a rigged Blender/Unity .glb or .gltf model dedicated exclusively to this character."}
+              {modelStats
+                ? `Active (${modelStats.source === "public-glb" ? "public/models" : "Local Upload"}): ${modelStats.fileName} (${(modelStats.byteSize / (1024 * 1024)).toFixed(2)} MB)`
+                : modelLoadState.status === "missing"
+                ? `File not found at ${CHARACTER_MODEL_URLS[character.id]}. Showing full-body fallback preview until the .glb is placed in public/models/ or uploaded below.`
+                : modelLoadState.status === "error"
+                ? `Error: ${modelLoadState.message || "Failed to load GLB."}`
+                : modelLoadState.status === "loading"
+                ? `Loading 3D model… ${modelLoadState.progress}%`
+                : `Checking ${CHARACTER_MODEL_URLS[character.id]}…`}
             </p>
             {modelStats && (
-              <div className="ui-3d-stats">
-                <span>{modelStats.meshCount} meshes</span>
-                <span>{modelStats.hasSkeleton ? "Rigged Skeleton" : "Static Mesh"}</span>
-                <span>{modelStats.clips.length} animation clips</span>
-                <span>{modelStats.morphTargets.length} facial blendshapes</span>
-              </div>
+              <>
+                <div className="ui-3d-stats">
+                  <span>{modelStats.meshCount} meshes</span>
+                  <span>{modelStats.triangleCount.toLocaleString()} tris</span>
+                  <span>
+                    {modelStats.hasSkeleton
+                      ? `Rigged (${modelStats.boneCount} bones)`
+                      : "Static Mesh"}
+                  </span>
+                  <span>
+                    {modelStats.lipSync.hasMouthOpenRig
+                      ? `Lip-Sync Ready (${modelStats.lipSync.matchedMouthTargets.length} mouth)`
+                      : "No Mouth Rig (Lip-Sync Off)"}
+                  </span>
+                  <span>
+                    {modelStats.lipSync.hasBlinkRig ? "Blink Ready" : "No Blink Rig"}
+                  </span>
+                </div>
+
+                {modelStats.clips.length > 0 && (
+                  <div className="ui-3d-clip-list">
+                    <button
+                      type="button"
+                      className={`ui-3d-clip-chip ${forcedClip === null ? "active" : ""}`}
+                      onClick={() => onPreviewClip(null)}
+                    >
+                      Auto
+                    </button>
+                    {modelStats.clips.map((clipName) => (
+                      <button
+                        key={clipName}
+                        type="button"
+                        className={`ui-3d-clip-chip ${
+                          (forcedClip ?? modelStats.activeClip) === clipName ? "active" : ""
+                        }`}
+                        onClick={() => onPreviewClip(clipName)}
+                      >
+                        {clipName}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {modelStats.missingAnimations.length > 0 && (
+                  <p className="ui-muted-note">
+                    Missing clips (fallback to Idle):{" "}
+                    <code>{modelStats.missingAnimations.join(", ")}</code>
+                  </p>
+                )}
+              </>
             )}
             <div className="ui-profile-actions">
               <label className="ui-primary-btn" style={{ cursor: "pointer" }}>
@@ -229,15 +288,15 @@ export default function ProfileModal({
               </label>
               {modelMeta && (
                 <button type="button" className="ui-quick-chip is-danger" onClick={onRemoveModel}>
-                  <Trash2 size={12} /> Remove 3D Model
+                  <Trash2 size={12} /> Remove Override
                 </button>
               )}
             </div>
             <p className="ui-muted-note">
-              Recommended Blender/GLB clips: <code>Idle</code>, <code>Walk</code>, <code>Sit</code>,{" "}
-              <code>Dance</code>, <code>Wave</code>, <code>Talk</code>, <code>Smile</code>,{" "}
-              <code>Sleep</code>. Blendshapes: <code>jawOpen</code>, <code>eyeBlinkLeft</code>,{" "}
-              <code>eyeBlinkRight</code>, <code>mouthSmileLeft/Right</code>.
+              Standard GLB clips: <code>Idle</code>, <code>Talking</code>, <code>Walking</code>,{" "}
+              <code>Sitting</code>, <code>Waving</code>, <code>Smiling</code>, <code>Dancing</code>.
+              Facial rig morphs: <code>jawOpen</code>, <code>eyeBlinkLeft/Right</code>,{" "}
+              <code>mouthSmileLeft/Right</code>.
             </p>
           </div>
 

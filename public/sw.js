@@ -1,4 +1,4 @@
-const CACHE_NAME = "ai-gf-pwa-v4";
+const CACHE_NAME = "ai-gf-pwa-v5";
 const STATIC_ASSETS = [
   "/",
   "/icon.svg",
@@ -39,6 +39,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/models/")) return;
 
   // Network-first for HTML navigations and Next.js JS/CSS chunks to prevent hydration mismatches
   if (req.mode === "navigate" || url.pathname.startsWith("/_next/")) {
