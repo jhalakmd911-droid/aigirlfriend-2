@@ -292,7 +292,9 @@ export default function HomePage() {
     (charId: CharacterId, text: string) => {
       const s = charSettings[charId];
       void voice.speak(text, {
+        characterId: charId,
         lang: s.language,
+        emotion: s.emotionId,
         pitch: s.voicePitch,
         rate: s.voiceRate,
         voiceName: s.voiceName,
@@ -428,6 +430,7 @@ export default function HomePage() {
         poseId={activeSettings.poseId}
         emotionId={activeSettings.emotionId}
         isSpeaking={voice.isSpeaking}
+        audioLevelRef={voice.audioLevelRef}
         modelRecord={activeModelRecord}
         referenceFallbackPhoto={activeChar.photo}
         characterName={activeChar.name}
@@ -853,10 +856,20 @@ export default function HomePage() {
           transcript={voice.transcript}
           voiceError={voice.voiceError}
           muted={voice.muted}
+          activeEngine={voice.activeEngine}
+          interactionMode={voice.interactionMode}
+          handsFreeActive={voice.handsFreeActive}
+          micLevel={voice.micLevel}
+          vadDetected={voice.vadDetected}
+          onChangeInteractionMode={voice.setInteractionMode}
           onToggleMute={() => voice.setMuted((m) => !m)}
-          onStartListen={(cb) => voice.startListening(activeSettings.language, cb)}
+          onStartListen={(cb, continuous) =>
+            voice.startListening(activeSettings.language, cb, { continuous })
+          }
           onStopListen={voice.stopListening}
           onSpeak={(text) => speakForChar(selectedId, text)}
+          onEnqueueSpeak={voice.enqueueSpeech}
+          onGeminiLiveTurn={voice.speakWithGeminiLive}
           onStopSpeak={voice.stopSpeaking}
           onMessagesChange={(next) => updateMessages(selectedId, next)}
           onAddMemory={(text, tag) => addMemory(selectedId, text, tag)}
@@ -864,7 +877,10 @@ export default function HomePage() {
             updateCharSettings(selectedId, { mode: online ? "online" : "offline" })
           }
           onOpenLedger={() => setActiveModal("ledger")}
-          onClose={() => setActiveModal(null)}
+          onClose={() => {
+            voice.stopListening();
+            setActiveModal(null);
+          }}
         />
       )}
 

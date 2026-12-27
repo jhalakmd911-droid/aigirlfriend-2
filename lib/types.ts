@@ -8,9 +8,20 @@ export type AIProviderId =
   | "deepseek"
   | "openrouter"
   | "mistral"
+  | "azure"
   | "elevenlabs"
   | "assemblyai"
   | "custom";
+
+export type VoiceEngineKind =
+  | "azure-neural"
+  | "gemini-live"
+  | "gemini-tts"
+  | "elevenlabs"
+  | "browser-offline"
+  | "idle";
+
+export type VoiceInteractionMode = "hands-free" | "push-to-talk";
 
 export type ActiveModal =
   | null

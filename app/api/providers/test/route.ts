@@ -60,6 +60,31 @@ export async function POST(req: Request) {
       });
     }
 
+    if (providerId === "azure") {
+      const key = process.env.AZURE_SPEECH_KEY?.trim();
+      const region = (process.env.AZURE_SPEECH_REGION?.trim() || "").toLowerCase();
+      if (!key || !region || !/^[a-z0-9-]{2,32}$/.test(region)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: "Set valid AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Settings -> Secrets.",
+          },
+          { status: 400 }
+        );
+      }
+      const r = await fetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
+        method: "POST",
+        headers: { "Ocp-Apim-Subscription-Key": key },
+      });
+      return NextResponse.json({
+        ok: r.ok,
+        message: r.ok
+          ? `Azure Neural TTS (${region}) connected.`
+          : `Azure returned HTTP ${r.status}.`,
+        latencyMs: Date.now() - start,
+      });
+    }
+
     if (providerId === "elevenlabs") {
       const key = process.env.ELEVENLABS_API_KEY?.trim();
       if (!key) {

@@ -23,6 +23,7 @@ import {
   getCharacterFaceStyle,
   importFullBackup,
 } from "@/lib/characters";
+import { getVoiceProfile } from "@/lib/voices";
 import { CHAT_PROVIDERS, PROVIDERS, getProviderMeta } from "@/lib/providers";
 import type {
   CharacterId,
@@ -317,9 +318,25 @@ export default function SettingsModal({
           {tab === "voice" && (
             <div className="ui-settings-section">
               <div className="ui-info-banner">
-                Voice Engine is completely independent from your AI provider. Built-in Bengali &
-                English browser SpeechRecognition/TTS works directly, and automatically upgrades to
-                ElevenLabs if <code>ELEVENLABS_API_KEY</code> is configured on the server.
+                Single-speaker coordinated voice pipeline: <strong>Azure Neural TTS</strong>{" "}
+                (<code>AZURE_SPEECH_KEY</code> + <code>AZURE_SPEECH_REGION</code>) →{" "}
+                <strong>Gemini 4 Live / 3.8 TTS</strong> (<code>GEMINI_API_KEY</code>) →{" "}
+                <strong>ElevenLabs</strong> (<code>ELEVENLABS_API_KEY</code>) →{" "}
+                <strong>Offline Female Device TTS</strong>. Only one engine plays at any moment.
+              </div>
+              <div className="ui-voice-profiles-grid">
+                {CHARACTERS.map((c) => {
+                  const vp = getVoiceProfile(c.id);
+                  return (
+                    <div key={c.id} className="ui-voice-profile-item">
+                      <strong>{c.name}</strong>
+                      <span>{vp.bnLabel}</span>
+                      <small>
+                        Azure: {vp.azureEnVoice} • Gemini: {vp.geminiVoice}
+                      </small>
+                    </div>
+                  );
+                })}
               </div>
               <div className="ui-form-grid">
                 <label className="ui-form-label">

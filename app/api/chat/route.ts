@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import { getCharacter } from "@/lib/characters";
+import { getGeminiClient } from "@/lib/geminiServer";
 import type { AIProviderId, CharacterId } from "@/lib/types";
 
 const ALLOWED_GEMINI_MODELS = new Set(["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-neon"]);
@@ -44,6 +44,8 @@ export async function POST(req: Request) {
       memories?: string[];
       language?: "BN" | "EN";
       emotion?: string;
+      stream?: boolean;
+      voiceMode?: boolean;
     };
 
     const rawCharId = String(body.characterId ?? "maya");
@@ -57,6 +59,11 @@ export async function POST(req: Request) {
     }
 
     const provider: AIProviderId = body.provider || "gemini";
+    const wantStream = Boolean(body.stream);
+    const voiceHint = body.voiceMode
+      ? "Keep your reply concise, natural, and conversational (1-3 spoken sentences, no markdown bullets or symbols) so it sounds human when read aloud."
+      : "";
+
     const history: IncomingMessage[] = Array.isArray(body.history)
       ? body.history
           .slice(-12)
@@ -77,12 +84,12 @@ export async function POST(req: Request) {
         ? `\nIsolated memory belonging ONLY to ${char.name}:\n${memories.map((m) => `- ${m}`).join("\n")}`
         : "";
 
-    const systemInstruction = `${char.systemPrompt}\n${langLine}\n${emotionLine}${memoryBlock}`;
+    const systemInstruction = `${char.systemPrompt}\n${langLine}\n${emotionLine}\n${voiceHint}${memoryBlock}`;
 
     // Route 1: Google Gemini via @google/genai Interactions API
     if (provider === "gemini") {
-      const apiKey = process.env.GEMINI_API_KEY?.trim();
-      if (!apiKey) {
+      const ai = getGeminiClient();
+      if (!ai) {
         return NextResponse.json(
           {
             error: "GEMINI_API_KEY is not configured in Settings -> Secrets. You can switch to Offline Mode or add the server secret.",
@@ -94,20 +101,62 @@ export async function POST(req: Request) {
       const chosenModel =
         body.model && ALLOWED_GEMINI_MODELS.has(body.model) ? body.model : "gemini-helium";
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-      });
-
       const conversationPrompt = [
         ...history.map((m) => `${m.role === "user" ? "User" : char.name}: ${m.content}`),
         `User: ${userMessage}`,
       ].join("\n");
 
+      const genConfig =
+        body.voiceMode && (chosenModel === "gemini-helium" || chosenModel === "gemini-3.5-flash-lite")
+          ? { thinking_level: "minimal" as const }
+          : undefined;
+
+      if (wantStream) {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          async start(controller) {
+            try {
+              const eventStream = await ai.interactions.create({
+                model: chosenModel,
+                input: conversationPrompt,
+                system_instruction: systemInstruction,
+                generation_config: genConfig,
+                stream: true,
+                store: false,
+              });
+              for await (const event of eventStream) {
+                if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) {
+                  controller.enqueue(
+                    encoder.encode(`data: ${JSON.stringify({ type: "delta", text: event.delta.text })}\n\n`)
+                  );
+                }
+              }
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify({ type: "done", provider: "gemini", model: chosenModel })}\n\n`)
+              );
+            } catch (err) {
+              const message = err instanceof Error ? err.message : "Gemini streaming failed.";
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", error: message })}\n\n`));
+            } finally {
+              controller.close();
+            }
+          },
+        });
+        return new NextResponse(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-store, no-transform",
+            Connection: "keep-alive",
+          },
+        });
+      }
+
       const interaction = await ai.interactions.create({
         model: chosenModel,
         input: conversationPrompt,
         system_instruction: systemInstruction,
+        generation_config: genConfig,
         store: false,
       });
 
@@ -139,7 +188,7 @@ export async function POST(req: Request) {
         },
         body: JSON.stringify({
           model: body.model || "claude-3-5-haiku-latest",
-          max_tokens: 700,
+          max_tokens: body.voiceMode ? 240 : 700,
           system: systemInstruction,
           messages: [...history, { role: "user", content: userMessage }],
         }),
@@ -155,7 +204,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply, provider: "anthropic", model: body.model });
     }
 
-    // Route 3: OpenAI-compatible providers
+    // Route 3: OpenAI-compatible providers (supports SSE streaming)
     const endpointMap: Record<string, { url: string; env: string; defaultModel: string }> = {
       openai: { url: "https://api.openai.com/v1/chat/completions", env: "OPENAI_API_KEY", defaultModel: "gpt-4o-mini" },
       groq: { url: "https://api.groq.com/openai/v1/chat/completions", env: "GROQ_API_KEY", defaultModel: "llama-3.3-70b-versatile" },
@@ -208,16 +257,75 @@ export async function POST(req: Request) {
           ...history,
           { role: "user", content: userMessage },
         ],
-        max_tokens: 700,
+        max_tokens: body.voiceMode ? 240 : 700,
+        stream: wantStream,
       }),
     });
-    const data = await upstream.json();
+
     if (!upstream.ok) {
+      const data = await upstream.json().catch(() => ({}));
       return NextResponse.json(
         { error: data?.error?.message || `Upstream HTTP ${upstream.status}` },
         { status: upstream.status }
       );
     }
+
+    if (wantStream && upstream.body) {
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const reader = upstream.body!.getReader();
+          let buffer = "";
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                const payload = trimmed.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                try {
+                  const parsed = JSON.parse(payload) as {
+                    choices?: Array<{ delta?: { content?: string } }>;
+                  };
+                  const delta = parsed.choices?.[0]?.delta?.content;
+                  if (delta) {
+                    controller.enqueue(
+                      encoder.encode(`data: ${JSON.stringify({ type: "delta", text: delta })}\n\n`)
+                    );
+                  }
+                } catch {
+                  // skip partial chunk
+                }
+              }
+            }
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: "done", provider, model })}\n\n`)
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Streaming error.";
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", error: msg })}\n\n`));
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new NextResponse(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-store, no-transform",
+          Connection: "keep-alive",
+        },
+      });
+    }
+
+    const data = await upstream.json();
     const reply = data?.choices?.[0]?.message?.content?.trim() || "";
     if (!reply) {
       return NextResponse.json({ error: "Upstream provider returned empty reply." }, { status: 502 });

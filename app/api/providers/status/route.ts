@@ -10,6 +10,8 @@ export async function GET() {
     configured:
       p.id === "custom"
         ? Boolean(process.env.CUSTOM_AI_BASE_URL?.trim())
+        : p.id === "azure"
+        ? Boolean(process.env.AZURE_SPEECH_KEY?.trim() && process.env.AZURE_SPEECH_REGION?.trim())
         : Boolean(process.env[p.envVar]?.trim()),
   }));
 

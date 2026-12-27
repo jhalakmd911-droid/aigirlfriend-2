@@ -21,6 +21,7 @@ interface Character3DStageProps {
   poseId: string;
   emotionId: string;
   isSpeaking: boolean;
+  audioLevelRef?: { current: number };
   modelRecord: StoredModelRecord | null;
   referenceFallbackPhoto: string;
   characterName: string;
@@ -95,19 +96,40 @@ export default function Character3DStage({
   poseId,
   emotionId,
   isSpeaking,
+  audioLevelRef,
   modelRecord,
   referenceFallbackPhoto,
   characterName,
   onModelInspected,
 }: Character3DStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const stage2dRef = useRef<HTMLDivElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const livePropsRef = useRef({ poseId, emotionId, isSpeaking });
-  livePropsRef.current = { poseId, emotionId, isSpeaking };
+  const livePropsRef = useRef({ poseId, emotionId, isSpeaking, audioLevelRef });
+  livePropsRef.current = { poseId, emotionId, isSpeaking, audioLevelRef };
 
   const inspectedCbRef = useRef(onModelInspected);
   inspectedCbRef.current = onModelInspected;
+
+  // Lightweight 60fps CSS variable sync for expressive speaking motion on 2D preview
+  useEffect(() => {
+    if (modelRecord || !isSpeaking) {
+      stage2dRef.current?.style.setProperty("--audio-level", "0");
+      return;
+    }
+    let raf = 0;
+    const sync = () => {
+      const lvl = livePropsRef.current.audioLevelRef?.current ?? 0;
+      stage2dRef.current?.style.setProperty("--audio-level", lvl.toFixed(3));
+      raf = requestAnimationFrame(sync);
+    };
+    raf = requestAnimationFrame(sync);
+    return () => {
+      cancelAnimationFrame(raf);
+      stage2dRef.current?.style.setProperty("--audio-level", "0");
+    };
+  }, [isSpeaking, modelRecord]);
 
   // Mount Three.js WebGL renderer ONLY when an actual GLB/GLTF model is loaded
   useEffect(() => {
@@ -202,6 +224,15 @@ export default function Character3DStage({
     let activeAction: THREE.AnimationAction | null = null;
     let actionsMap: Record<string, THREE.AnimationAction> = {};
     let morphMeshes: THREE.Mesh[] = [];
+    let headBone: THREE.Object3D | null = null;
+    let neckBone: THREE.Object3D | null = null;
+    let leftArmBone: THREE.Object3D | null = null;
+    let rightArmBone: THREE.Object3D | null = null;
+    let baseHeadRot = new THREE.Euler();
+    let baseNeckRot = new THREE.Euler();
+    let baseLeftArmRot = new THREE.Euler();
+    let baseRightArmRot = new THREE.Euler();
+    let smoothMouth = 0;
     let currentPose = "";
     let rootGroup: THREE.Group | null = null;
     let lastTime = performance.now();
@@ -256,6 +287,20 @@ export default function Character3DStage({
         morphMeshes = [];
 
         model.traverse((child) => {
+          const ln = (child.name || "").toLowerCase();
+          if (!headBone && /(^|[_:.])head($|[_:.])/.test(ln)) {
+            headBone = child;
+            baseHeadRot = child.rotation.clone();
+          } else if (!neckBone && /(^|[_:.])neck($|[_:.])/.test(ln)) {
+            neckBone = child;
+            baseNeckRot = child.rotation.clone();
+          } else if (!leftArmBone && /(leftarm|leftupperarm|arm_l|upperarm\.l)/.test(ln)) {
+            leftArmBone = child;
+            baseLeftArmRot = child.rotation.clone();
+          } else if (!rightArmBone && /(rightarm|rightupperarm|arm_r|upperarm\.r)/.test(ln)) {
+            rightArmBone = child;
+            baseRightArmRot = child.rotation.clone();
+          }
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
             meshCount += 1;
@@ -355,22 +400,58 @@ export default function Character3DStage({
         mixer.update(dt);
       }
 
-      // Subtle breathing & gentle idle motion if no skeletal clip covers it
+      const audioLvl = livePropsRef.current.audioLevelRef?.current ?? 0;
+      const targetMouth = speaking
+        ? Math.max(audioLvl, Math.abs(Math.sin(t * 14)) * 0.16)
+        : 0;
+      smoothMouth = THREE.MathUtils.damp(smoothMouth, targetMouth, 18, dt);
+
+      // Subtle breathing, body sway, head nod/tilt & speaking arm gestures
       if (rootGroup && !mixer) {
-        rootGroup.rotation.y = THREE.MathUtils.damp(
-          rootGroup.rotation.y,
-          p === "dance" ? Math.sin(t * 2.4) * 0.25 : p === "pose" ? -0.2 : Math.sin(t * 0.6) * 0.05,
-          4,
+        const swayAmp = p === "dance" ? 0.25 : speaking ? 0.08 + smoothMouth * 0.06 : 0.045;
+        const swayTarget = p === "pose" ? -0.18 : Math.sin(t * (p === "dance" ? 2.4 : speaking ? 1.5 : 0.6)) * swayAmp;
+        rootGroup.rotation.y = THREE.MathUtils.damp(rootGroup.rotation.y, swayTarget, 4.5, dt);
+        rootGroup.position.y = Math.sin(t * 1.6) * 0.006;
+      }
+
+      if (headBone) {
+        const nodX = speaking ? Math.sin(t * 4.2) * 0.055 * (0.4 + smoothMouth) : Math.sin(t * 0.9) * 0.02;
+        const tiltZ = em === "love" || em === "kiss" ? 0.07 : speaking ? Math.sin(t * 1.9) * 0.045 : 0;
+        const turnY = speaking ? Math.sin(t * 1.25) * 0.06 : Math.sin(t * 0.5) * 0.025;
+        headBone.rotation.x = THREE.MathUtils.damp(headBone.rotation.x, baseHeadRot.x + nodX, 8, dt);
+        headBone.rotation.y = THREE.MathUtils.damp(headBone.rotation.y, baseHeadRot.y + turnY, 6, dt);
+        headBone.rotation.z = THREE.MathUtils.damp(headBone.rotation.z, baseHeadRot.z + tiltZ, 6, dt);
+      }
+      if (neckBone) {
+        neckBone.rotation.x = THREE.MathUtils.damp(
+          neckBone.rotation.x,
+          baseNeckRot.x + (speaking ? Math.sin(t * 2.5) * 0.025 : 0),
+          6,
+          dt
+        );
+      }
+      if (!mixer && rightArmBone && leftArmBone) {
+        const gesture = speaking ? Math.sin(t * 3.1) * (0.09 + smoothMouth * 0.14) : 0;
+        const emotionLift = em === "love" || em === "smile" ? -0.05 : em === "cry" ? 0.08 : 0;
+        rightArmBone.rotation.x = THREE.MathUtils.damp(
+          rightArmBone.rotation.x,
+          baseRightArmRot.x - gesture + emotionLift,
+          7,
+          dt
+        );
+        leftArmBone.rotation.x = THREE.MathUtils.damp(
+          leftArmBone.rotation.x,
+          baseLeftArmRot.x + gesture * 0.55 + emotionLift,
+          7,
           dt
         );
       }
 
-      // Real-time lip sync + natural blinking + facial emotion morph targets
+      // Real-time amplitude-driven lip sync + natural blinking + facial emotion morph targets
       if (morphMeshes.length > 0) {
-        const mouthTarget = speaking
-          ? Math.max(0, Math.sin(t * 15) * 0.48 + Math.sin(t * 23) * 0.35 + 0.15)
-          : 0;
-        setMorph(["jawopen", "mouthopen", "viseme_aa", "mouth_open", "aa"], mouthTarget);
+        setMorph(["jawopen", "mouthopen", "viseme_aa", "mouth_open", "aa"], smoothMouth);
+        setMorph(["viseme_o", "mouthfunnel", "mouthpucker"], speaking ? smoothMouth * 0.45 * (0.5 + 0.5 * Math.sin(t * 9)) : 0);
+        setMorph(["viseme_e", "viseme_ih", "mouthstretch"], speaking ? smoothMouth * 0.35 * (0.5 + 0.5 * Math.cos(t * 11)) : 0);
 
         blinkTimer -= dt;
         if (blinkTimer <= 0) {
@@ -384,10 +465,12 @@ export default function Character3DStage({
         }
         setMorph(["eyeblinkleft", "eyeblinkright", "blink", "eyes_closed"], blinkVal);
 
-        const smileVal = em === "smile" || em === "love" || em === "kiss" ? 0.72 : 0.12;
+        const smileVal = em === "smile" || em === "love" || em === "kiss" ? 0.72 : 0.14;
         const frownVal = em === "cry" || em === "angry" || em === "grumpy" ? 0.58 : 0;
+        const surpriseVal = em === "surprise" ? 0.65 : 0;
         setMorph(["mouthsmileleft", "mouthsmileright", "smile"], smileVal);
         setMorph(["mouthfrownleft", "mouthfrownright", "frown", "sad"], frownVal);
+        setMorph(["browinnerup", "eyeWideLeft", "eyeWideRight"], surpriseVal);
       }
 
       controls.update();
@@ -447,9 +530,10 @@ export default function Character3DStage({
         referrerPolicy="no-referrer"
       />
       <div
+        ref={stage2dRef}
         role="img"
         aria-label={`${characterName} character`}
-        className={`ui-ref-fullbody pose-${poseId} ${isSpeaking ? "is-speaking" : ""}`}
+        className={`ui-ref-fullbody pose-${poseId} emotion-${emotionId} ${isSpeaking ? "is-speaking" : ""}`}
         style={{
           backgroundImage: `url(${visual.src})`,
           backgroundSize: visual.size,
