@@ -61,6 +61,15 @@ import type {
 } from "@/lib/types";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { useVoiceEngine } from "@/hooks/useVoiceEngine";
+import Character3DStage, { type ModelInspectionStats } from "@/components/Character3DStage";
+import {
+  deleteCharacterModel,
+  listStoredModelMeta,
+  loadCharacterModel,
+  saveCharacterModel,
+  type StoredModelMeta,
+  type StoredModelRecord,
+} from "@/lib/modelStore";
 import ChatVoiceModal from "@/components/modals/ChatVoiceModal";
 import LedgerModal from "@/components/modals/LedgerModal";
 import MemoryModal from "@/components/modals/MemoryModal";
@@ -124,6 +133,15 @@ export default function HomePage() {
     useState<Record<CharacterId, MemoryItem[]>>(initialMemoriesMap);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
 
+  const [modelMetaMap, setModelMetaMap] = useState<Record<CharacterId, StoredModelMeta | null>>({
+    lily: null,
+    emma: null,
+    jan: null,
+    maya: null,
+  });
+  const [activeModelRecord, setActiveModelRecord] = useState<StoredModelRecord | null>(null);
+  const [modelStats, setModelStats] = useState<ModelInspectionStats | null>(null);
+
   const [showSettingsPopup, setShowSettingsPopup] = useState(true);
   const [showDropdown, setShowDropdown] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -163,7 +181,48 @@ export default function HomePage() {
 
   useEffect(() => {
     hydrateAll();
+    void listStoredModelMeta().then(setModelMetaMap);
   }, [hydrateAll]);
+
+  useEffect(() => {
+    let active = true;
+    void loadCharacterModel(selectedId).then((rec) => {
+      if (active) setActiveModelRecord(rec);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+
+  const handleUploadModel = useCallback(
+    async (id: CharacterId, file: File) => {
+      try {
+        const buffer = await file.arrayBuffer();
+        const meta = await saveCharacterModel(id, file.name, buffer);
+        setModelMetaMap((prev) => ({ ...prev, [id]: meta }));
+        if (id === selectedId) {
+          setActiveModelRecord({ id, ...meta, buffer });
+        }
+        flashToast(`Loaded 3D model for ${getCharacter(id).name}`);
+      } catch {
+        flashToast("Failed to save 3D model locally");
+      }
+    },
+    [selectedId, flashToast]
+  );
+
+  const handleRemoveModel = useCallback(
+    async (id: CharacterId) => {
+      await deleteCharacterModel(id);
+      setModelMetaMap((prev) => ({ ...prev, [id]: null }));
+      if (id === selectedId) {
+        setActiveModelRecord(null);
+        setModelStats(null);
+      }
+      flashToast(`Removed 3D model for ${getCharacter(id).name}`);
+    },
+    [selectedId, flashToast]
+  );
 
   const activeChar = useMemo(() => getCharacter(selectedId), [selectedId]);
   const activeSettings = charSettings[selectedId];
@@ -360,62 +419,19 @@ export default function HomePage() {
   const activeEmotionEmoji = EMOTIONS.find((e) => e.id === activeSettings.emotionId)?.emoji || "😍";
 
   return (
-    <div className={`ui-root ${roseTheme ? "theme-rose" : ""}`}>
-      {/* Full-screen animated character background */}
-      <div className="ui-bg-stage">
-        <img
-          src={activeChar.photo}
-          alt=""
-          aria-hidden="true"
-          className="ui-bg-blur"
-          referrerPolicy="no-referrer"
-        />
-        <img
-          src={activeChar.photo}
-          alt={activeChar.name}
-          className={`ui-bg-portrait pose-${activeSettings.poseId} ${voice.isSpeaking ? "is-speaking" : ""}`}
-          referrerPolicy="no-referrer"
-        />
-        <div className="ui-neon-hearts" aria-hidden="true">
-          <svg
-            className="ui-neon-heart"
-            viewBox="0 0 32 30"
-            style={{ width: "36px", left: "22%", top: "14%", transform: "rotate(-14deg)" }}
-          >
-            <path
-              d="M16 27S3 18.8 3 9.8C3 5.2 6.6 2 10.9 2c2.5 0 4.6 1.2 5.1 3 .5-1.8 2.6-3 5.1-3C25.4 2 29 5.2 29 9.8 29 18.8 16 27 16 27z"
-              fill="none"
-              stroke="#ff6ad5"
-              strokeWidth="2.4"
-            />
-          </svg>
-          <svg
-            className="ui-neon-heart"
-            viewBox="0 0 32 30"
-            style={{ width: "30px", right: "26%", top: "20%", transform: "rotate(12deg)" }}
-          >
-            <path
-              d="M16 27S3 18.8 3 9.8C3 5.2 6.6 2 10.9 2c2.5 0 4.6 1.2 5.1 3 .5-1.8 2.6-3 5.1-3C25.4 2 29 5.2 29 9.8 29 18.8 16 27 16 27z"
-              fill="none"
-              stroke="#ff6ad5"
-              strokeWidth="2.4"
-            />
-          </svg>
-          <svg
-            className="ui-neon-heart"
-            viewBox="0 0 32 30"
-            style={{ width: "20px", right: "25%", top: "27%", transform: "rotate(-8deg)" }}
-          >
-            <path
-              d="M16 27S3 18.8 3 9.8C3 5.2 6.6 2 10.9 2c2.5 0 4.6 1.2 5.1 3 .5-1.8 2.6-3 5.1-3C25.4 2 29 5.2 29 9.8 29 18.8 16 27 16 27z"
-              fill="none"
-              stroke="#f472b6"
-              strokeWidth="2.5"
-            />
-          </svg>
-        </div>
-        <div className="ui-bg-tint" />
-      </div>
+    <div className={`ui-root ${roseTheme ? "theme-rose" : ""} ${activeModelRecord ? "has-3d-model" : ""}`}>
+      {/* Independent Single-Character 3D GLB/GLTF Stage (or supplied full-body reference preview) */}
+      <Character3DStage
+        characterId={selectedId}
+        accent={activeChar.accent}
+        poseId={activeSettings.poseId}
+        emotionId={activeSettings.emotionId}
+        isSpeaking={voice.isSpeaking}
+        modelRecord={activeModelRecord}
+        referenceFallbackPhoto={activeChar.photo}
+        characterName={activeChar.name}
+        onModelInspected={setModelStats}
+      />
 
       {/* Main single-page UI shell */}
       <div className="ui-shell">
@@ -879,6 +895,10 @@ export default function HomePage() {
           memoryCount={activeMemories.length}
           messageCount={activeMessages.length}
           voices={voice.voices}
+          modelMeta={modelMetaMap[selectedId]}
+          modelStats={modelStats}
+          onUploadModel={(file) => void handleUploadModel(selectedId, file)}
+          onRemoveModel={() => void handleRemoveModel(selectedId)}
           onUpdateSettings={(patch) => updateCharSettings(selectedId, patch)}
           onTestVoice={() =>
             speakForChar(

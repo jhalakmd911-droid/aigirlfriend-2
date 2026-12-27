@@ -1,8 +1,10 @@
 "use client";
 
-import { Calculator, MessageSquareText, RotateCcw, Volume2, X } from "lucide-react";
+import { Box, Calculator, MessageSquareText, RotateCcw, Trash2, Upload, Volume2, X } from "lucide-react";
 import { CHAT_PROVIDERS, getProviderMeta } from "@/lib/providers";
 import type { CharacterConfig, CharacterRuntimeSettings } from "@/lib/types";
+import type { StoredModelMeta } from "@/lib/modelStore";
+import type { ModelInspectionStats } from "@/components/Character3DStage";
 
 interface ProfileModalProps {
   character: CharacterConfig;
@@ -10,6 +12,10 @@ interface ProfileModalProps {
   memoryCount: number;
   messageCount: number;
   voices: SpeechSynthesisVoice[];
+  modelMeta: StoredModelMeta | null;
+  modelStats: ModelInspectionStats | null;
+  onUploadModel: (file: File) => void;
+  onRemoveModel: () => void;
   onUpdateSettings: (patch: Partial<CharacterRuntimeSettings>) => void;
   onTestVoice: () => void;
   onOpenChat: () => void;
@@ -24,6 +30,10 @@ export default function ProfileModal({
   memoryCount,
   messageCount,
   voices,
+  modelMeta,
+  modelStats,
+  onUploadModel,
+  onRemoveModel,
   onUpdateSettings,
   onTestVoice,
   onOpenChat,
@@ -183,6 +193,52 @@ export default function ProfileModal({
                 </select>
               </label>
             )}
+          </div>
+
+          <div className="ui-3d-slot-card">
+            <div className="ui-3d-slot-head">
+              <Box size={14} />
+              <span>{character.name} • Independent 3D Model Slot (.glb / .gltf)</span>
+            </div>
+            <p className="ui-muted-note">
+              {modelMeta
+                ? `Loaded: ${modelMeta.name} (${(modelMeta.size / (1024 * 1024)).toFixed(2)} MB) — interactive Three.js 3D viewport active.`
+                : "Currently showing full-body reference identity preview. Upload a rigged Blender/Unity .glb or .gltf model dedicated exclusively to this character."}
+            </p>
+            {modelStats && (
+              <div className="ui-3d-stats">
+                <span>{modelStats.meshCount} meshes</span>
+                <span>{modelStats.hasSkeleton ? "Rigged Skeleton" : "Static Mesh"}</span>
+                <span>{modelStats.clips.length} animation clips</span>
+                <span>{modelStats.morphTargets.length} facial blendshapes</span>
+              </div>
+            )}
+            <div className="ui-profile-actions">
+              <label className="ui-primary-btn" style={{ cursor: "pointer" }}>
+                <Upload size={13} /> {modelMeta ? "Replace .glb / .gltf" : "Upload .glb / .gltf"}
+                <input
+                  type="file"
+                  accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onUploadModel(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {modelMeta && (
+                <button type="button" className="ui-quick-chip is-danger" onClick={onRemoveModel}>
+                  <Trash2 size={12} /> Remove 3D Model
+                </button>
+              )}
+            </div>
+            <p className="ui-muted-note">
+              Recommended Blender/GLB clips: <code>Idle</code>, <code>Walk</code>, <code>Sit</code>,{" "}
+              <code>Dance</code>, <code>Wave</code>, <code>Talk</code>, <code>Smile</code>,{" "}
+              <code>Sleep</code>. Blendshapes: <code>jawOpen</code>, <code>eyeBlinkLeft</code>,{" "}
+              <code>eyeBlinkRight</code>, <code>mouthSmileLeft/Right</code>.
+            </p>
           </div>
 
           <div className="ui-modal-footer-row">

@@ -1,0 +1,440 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { CharacterId } from "@/lib/types";
+import type { StoredModelRecord } from "@/lib/modelStore";
+
+export interface ModelInspectionStats {
+  clips: string[];
+  morphTargets: string[];
+  meshCount: number;
+  hasSkeleton: boolean;
+}
+
+interface Character3DStageProps {
+  characterId: CharacterId;
+  accent: string;
+  poseId: string;
+  emotionId: string;
+  isSpeaking: boolean;
+  modelRecord: StoredModelRecord | null;
+  referenceFallbackPhoto: string;
+  characterName: string;
+  onModelInspected?: (stats: ModelInspectionStats | null) => void;
+}
+
+const REFERENCE_SHEET = "/assets/aistudio/file_00000000abb49208861b947595483a81_c8dc8e69.png";
+
+// Match the 4 distinct full-body columns of the user's supplied reference sheet
+const REF_SLICE_POS: Record<CharacterId, { x: string; bg: string }> = {
+  lily: { x: "0%", bg: "linear-gradient(160deg, #0b1946 0%, #1e3a8a 48%, #0f172a 100%)" },
+  emma: { x: "33.33%", bg: "linear-gradient(160deg, #4a0d47 0%, #be185d 48%, #2e1065 100%)" },
+  jan: { x: "66.66%", bg: "linear-gradient(160deg, #1d1042 0%, #5b21b6 48%, #0c4a6e 100%)" },
+  maya: { x: "100%", bg: "linear-gradient(160deg, #052e2b 0%, #0f766e 48%, #1e1b4b 100%)" },
+};
+
+const POSE_ALIASES: Record<string, string[]> = {
+  dance: ["dance", "dancing"],
+  sit: ["sit", "sitting"],
+  wave: ["wave", "waving", "greet"],
+  smile: ["smile", "happy", "idle"],
+  pose: ["pose", "stand", "cool"],
+  sleep: ["sleep", "relax", "rest"],
+  walk: ["walk", "walking"],
+  talk: ["talk", "talking", "speak"],
+  think: ["think", "read", "idle"],
+};
+
+const _box = new THREE.Box3();
+const _size = new THREE.Vector3();
+const _center = new THREE.Vector3();
+
+function detectSoftwareGl(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2");
+    if (!gl) return true;
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) ?? "");
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+export default function Character3DStage({
+  characterId,
+  accent,
+  poseId,
+  emotionId,
+  isSpeaking,
+  modelRecord,
+  referenceFallbackPhoto,
+  characterName,
+  onModelInspected,
+}: Character3DStageProps) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const livePropsRef = useRef({ poseId, emotionId, isSpeaking });
+  livePropsRef.current = { poseId, emotionId, isSpeaking };
+
+  const inspectedCbRef = useRef(onModelInspected);
+  inspectedCbRef.current = onModelInspected;
+
+  // Mount Three.js WebGL renderer ONLY when an actual GLB/GLTF model is loaded
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container || !modelRecord) {
+      inspectedCbRef.current?.(null);
+      return;
+    }
+
+    setLoadError(null);
+    const isSoftwareGl = detectSoftwareGl();
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x160a38, 0.09);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(32, width / height, 0.05, 50);
+    camera.position.set(0, 1.15, 3.6);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.92, 0);
+    controls.enableDamping = !isSoftwareGl;
+    controls.enablePan = false;
+    controls.minDistance = 1.5;
+    controls.maxDistance = 6.2;
+    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.minPolarAngle = Math.PI * 0.2;
+    controls.update();
+
+    // Balanced 3-point warm/cool studio lighting
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x2e1065, 1.1);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff1e6, 2.2);
+    key.position.set(2.4, 4.2, 3.0);
+    key.castShadow = !isSoftwareGl;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.02;
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(new THREE.Color(accent), 1.45);
+    rim.position.set(-2.5, 2.8, -2.5);
+    scene.add(rim);
+
+    // Subtle soft contact shadow stage disc grounded at y = 0
+    const shadowCanvas = document.createElement("canvas");
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext("2d");
+    if (sctx) {
+      const grad = sctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+      grad.addColorStop(0, "rgba(0,0,0,0.48)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, 128, 128);
+    }
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    shadowTex.colorSpace = THREE.SRGBColorSpace;
+    const groundShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 2.2),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    groundShadow.rotation.x = -Math.PI / 2;
+    groundShadow.position.y = 0.002;
+    scene.add(groundShadow);
+
+    let disposed = false;
+    let frameId = 0;
+    let mixer: THREE.AnimationMixer | null = null;
+    let activeAction: THREE.AnimationAction | null = null;
+    let actionsMap: Record<string, THREE.AnimationAction> = {};
+    let morphMeshes: THREE.Mesh[] = [];
+    let currentPose = "";
+    let rootGroup: THREE.Group | null = null;
+    let lastTime = performance.now();
+    let blinkTimer = 2.6;
+    let blinkPhase = 0;
+
+    const pickActionForPose = (pose: string) => {
+      const keys = Object.keys(actionsMap);
+      if (keys.length === 0) return null;
+      const aliases = POSE_ALIASES[pose] || [pose, "idle"];
+      for (const a of aliases) {
+        const match = keys.find((k) => k.toLowerCase().includes(a));
+        if (match) return actionsMap[match];
+      }
+      return actionsMap[keys[0]];
+    };
+
+    const setMorph = (patterns: string[], value: number) => {
+      for (const m of morphMeshes) {
+        const dict = m.morphTargetDictionary;
+        const inf = m.morphTargetInfluences;
+        if (!dict || !inf) continue;
+        for (const keyName of Object.keys(dict)) {
+          const lk = keyName.toLowerCase();
+          if (patterns.some((p) => lk === p || lk.includes(p))) {
+            inf[dict[keyName]] = THREE.MathUtils.clamp(value, 0, 1);
+          }
+        }
+      }
+    };
+
+    const loader = new GLTFLoader();
+    loader.parse(
+      modelRecord.buffer.slice(0),
+      "",
+      (gltf) => {
+        if (disposed) return;
+        const model = gltf.scene;
+        rootGroup = new THREE.Group();
+        rootGroup.add(model);
+
+        _box.setFromObject(model);
+        _box.getSize(_size);
+        _box.getCenter(_center);
+        const heightScale = _size.y > 0.001 ? 1.72 / _size.y : 1;
+        model.scale.setScalar(heightScale);
+        model.position.set(-_center.x * heightScale, -_box.min.y * heightScale, -_center.z * heightScale);
+
+        let meshCount = 0;
+        let hasSkeleton = false;
+        const morphSet = new Set<string>();
+        morphMeshes = [];
+
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            meshCount += 1;
+            mesh.castShadow = !isSoftwareGl;
+            mesh.receiveShadow = !isSoftwareGl;
+            if ((child as THREE.SkinnedMesh).isSkinnedMesh) hasSkeleton = true;
+            if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
+              morphMeshes.push(mesh);
+              Object.keys(mesh.morphTargetDictionary).forEach((k) => morphSet.add(k));
+            }
+          }
+        });
+
+        scene.add(rootGroup);
+
+        const clipNames: string[] = [];
+        if (gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+          actionsMap = {};
+          for (const clip of gltf.animations) {
+            clipNames.push(clip.name);
+            actionsMap[clip.name] = mixer.clipAction(clip);
+          }
+          const initial = pickActionForPose(livePropsRef.current.poseId);
+          if (initial) {
+            activeAction = initial;
+            initial.play();
+            currentPose = livePropsRef.current.poseId;
+          }
+        }
+
+        inspectedCbRef.current?.({
+          clips: clipNames,
+          morphTargets: Array.from(morphSet),
+          meshCount,
+          hasSkeleton,
+        });
+      },
+      (err) => {
+        if (!disposed) {
+          setLoadError(err instanceof Error ? err.message : "Could not parse GLB/GLTF model.");
+          inspectedCbRef.current?.(null);
+        }
+      }
+    );
+
+    const onResize = () => {
+      if (!container || disposed) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    window.addEventListener("resize", onResize);
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (gl && typeof gl.fenceSync === "function") {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) return;
+          const st = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (st === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      } else {
+        frameId = window.setTimeout(cb, 80);
+      }
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      const t = now * 0.001;
+      const { poseId: p, emotionId: em, isSpeaking: speaking } = livePropsRef.current;
+
+      if (mixer) {
+        const desiredPose = speaking ? "talk" : p;
+        if (desiredPose !== currentPose) {
+          const next = pickActionForPose(desiredPose);
+          if (next && next !== activeAction) {
+            activeAction?.fadeOut(0.3);
+            next.reset().fadeIn(0.3).play();
+            activeAction = next;
+          }
+          currentPose = desiredPose;
+        }
+        mixer.update(dt);
+      }
+
+      // Subtle breathing & gentle idle motion if no skeletal clip covers it
+      if (rootGroup && !mixer) {
+        rootGroup.rotation.y = THREE.MathUtils.damp(
+          rootGroup.rotation.y,
+          p === "dance" ? Math.sin(t * 2.4) * 0.25 : p === "pose" ? -0.2 : Math.sin(t * 0.6) * 0.05,
+          4,
+          dt
+        );
+      }
+
+      // Real-time lip sync + natural blinking + facial emotion morph targets
+      if (morphMeshes.length > 0) {
+        const mouthTarget = speaking
+          ? Math.max(0, Math.sin(t * 15) * 0.48 + Math.sin(t * 23) * 0.35 + 0.15)
+          : 0;
+        setMorph(["jawopen", "mouthopen", "viseme_aa", "mouth_open", "aa"], mouthTarget);
+
+        blinkTimer -= dt;
+        if (blinkTimer <= 0) {
+          blinkPhase = 0.18;
+          blinkTimer = 2.4 + Math.random() * 2.6;
+        }
+        let blinkVal = 0;
+        if (blinkPhase > 0) {
+          blinkPhase -= dt;
+          blinkVal = Math.sin((1 - Math.max(0, blinkPhase) / 0.18) * Math.PI);
+        }
+        setMorph(["eyeblinkleft", "eyeblinkright", "blink", "eyes_closed"], blinkVal);
+
+        const smileVal = em === "smile" || em === "love" || em === "kiss" ? 0.72 : 0.12;
+        const frownVal = em === "cry" || em === "angry" || em === "grumpy" ? 0.58 : 0;
+        setMorph(["mouthsmileleft", "mouthsmileright", "smile"], smileVal);
+        setMorph(["mouthfrownleft", "mouthfrownright", "frown", "sad"], frownVal);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    };
+
+    if (isSoftwareGl) afterDraw(tick);
+    else frameId = requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      window.removeEventListener("resize", onResize);
+      controls.dispose();
+      envRT.dispose();
+      shadowTex.dispose();
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.geometry?.dispose();
+          const mat = mesh.material;
+          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+          else mat?.dispose();
+        }
+      });
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [modelRecord, accent]);
+
+  const refSlice = REF_SLICE_POS[characterId];
+
+  // If a real GLB/GLTF 3D model is loaded for THIS character, render it in Three.js
+  if (modelRecord) {
+    return (
+      <div className="ui-bg-stage" style={{ background: refSlice.bg }}>
+        <div ref={mountRef} className="ui-3d-canvas-host" aria-label={`${characterName} 3D Model`} />
+        {loadError && <div className="ui-3d-error">{loadError}</div>}
+        <div className="ui-bg-tint" style={{ pointerEvents: "none" }} />
+      </div>
+    );
+  }
+
+  // Otherwise display ONLY this character's full-body visual identity column from the supplied reference sheet
+  return (
+    <div className="ui-bg-stage" style={{ background: refSlice.bg }}>
+      <img
+        src={referenceFallbackPhoto}
+        alt=""
+        aria-hidden="true"
+        className="ui-bg-blur"
+        referrerPolicy="no-referrer"
+      />
+      <div
+        role="img"
+        aria-label={`${characterName} full-body reference`}
+        className={`ui-ref-fullbody pose-${poseId} ${isSpeaking ? "is-speaking" : ""}`}
+        style={{
+          backgroundImage: `url(${REFERENCE_SHEET})`,
+          backgroundPosition: `${refSlice.x} 28%`,
+        }}
+      />
+      <div className="ui-bg-tint" />
+    </div>
+  );
+}

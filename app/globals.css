@@ -960,6 +960,90 @@ input:focus, textarea:focus, select:focus {
 .ui-bg-portrait.pose-sleep { filter: brightness(0.76) saturate(0.85); transform: translateX(-50%) translateY(2%); }
 .ui-bg-portrait.is-speaking { filter: brightness(1.08) saturate(1.12); }
 
+/* Three.js GLB/GLTF 3D canvas host & full-body single-character reference slice */
+.ui-3d-canvas-host {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+}
+.ui-3d-error {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: rgba(153, 27, 27, 0.92);
+  color: #fff;
+}
+.ui-ref-fullbody {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -48%);
+  width: min(64vw, 390px);
+  height: 82%;
+  background-repeat: no-repeat;
+  background-size: 400% auto;
+  z-index: 1;
+  transition: transform 0.35s ease, filter 0.35s ease;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+.ui-ref-fullbody.pose-dance { transform: translate(-50%, -50%) rotate(-1.5deg); }
+.ui-ref-fullbody.pose-wave { transform: translate(-50%, -48%) rotate(1.1deg); }
+.ui-ref-fullbody.pose-sit { transform: translate(-50%, -43%) scale(0.94); }
+.ui-ref-fullbody.pose-smile { transform: translate(-50%, -48%) scale(1.03); filter: saturate(1.08) brightness(1.04); }
+.ui-ref-fullbody.pose-pose { transform: translate(-50%, -48%) rotate(-1.6deg) scale(1.02); }
+.ui-ref-fullbody.pose-sleep { filter: brightness(0.76) saturate(0.85); transform: translate(-50%, -45%); }
+.ui-ref-fullbody.is-speaking { filter: brightness(1.09) saturate(1.14); }
+
+/* Avoid backdrop-filter stalls over active WebGL canvas */
+.ui-root.has-3d-model .ui-card,
+.ui-root.has-3d-model .ui-settings-panel,
+.ui-root.has-3d-model .ui-profile-pill,
+.ui-root.has-3d-model .ui-top-circle-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.ui-3d-slot-card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 58, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ui-3d-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f3e8ff;
+}
+.ui-3d-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ui-3d-stats span {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.3);
+  color: #e9d5ff;
+}
+
 .ui-install-pill {
   display: inline-flex;
   align-items: center;
