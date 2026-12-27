@@ -1,0 +1,111 @@
+import type { ProviderMeta } from "./types";
+
+export const PROVIDERS: ProviderMeta[] = [
+  {
+    id: "gemini",
+    name: "Google Gemini API",
+    category: "ai",
+    envVar: "GEMINI_API_KEY",
+    description: "Primary multimodal & fast Bengali/English reasoning via Interactions API",
+    models: ["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-neon"],
+    defaultModel: "gemini-helium",
+    chatSupported: true,
+  },
+  {
+    id: "openai",
+    name: "OpenAI API",
+    category: "ai",
+    envVar: "OPENAI_API_KEY",
+    description: "General AI, business analysis, writing, and structured reasoning",
+    models: ["gpt-4o-mini", "gpt-4o", "o3-mini"],
+    defaultModel: "gpt-4o-mini",
+    chatSupported: true,
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic Claude API",
+    category: "ai",
+    envVar: "ANTHROPIC_API_KEY",
+    description: "Nuanced long-form conversation, empathy, and document understanding",
+    models: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
+    defaultModel: "claude-3-5-haiku-latest",
+    chatSupported: true,
+  },
+  {
+    id: "groq",
+    name: "Groq API",
+    category: "ai",
+    envVar: "GROQ_API_KEY",
+    description: "Ultra-low latency inference for real-time voice chat",
+    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    defaultModel: "llama-3.3-70b-versatile",
+    chatSupported: true,
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek API",
+    category: "ai",
+    envVar: "DEEPSEEK_API_KEY",
+    description: "Cost-effective reasoning and coding assistant",
+    models: ["deepseek-chat", "deepseek-reasoner"],
+    defaultModel: "deepseek-chat",
+    chatSupported: true,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter API",
+    category: "ai",
+    envVar: "OPENROUTER_API_KEY",
+    description: "Unified router across dozens of hosted AI models",
+    models: ["google/gemini-2.5-flash", "openai/gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct"],
+    defaultModel: "openai/gpt-4o-mini",
+    chatSupported: true,
+  },
+  {
+    id: "mistral",
+    name: "Mistral AI API",
+    category: "ai",
+    envVar: "MISTRAL_API_KEY",
+    description: "Multilingual European AI models for general chat",
+    models: ["mistral-small-latest", "mistral-large-latest"],
+    defaultModel: "mistral-small-latest",
+    chatSupported: true,
+  },
+  {
+    id: "elevenlabs",
+    name: "ElevenLabs API",
+    category: "voice",
+    envVar: "ELEVENLABS_API_KEY",
+    description: "High-naturalness female Text-to-Speech (optional upgrade over browser TTS)",
+    models: ["eleven_multilingual_v2", "eleven_turbo_v2_5"],
+    defaultModel: "eleven_multilingual_v2",
+    chatSupported: false,
+  },
+  {
+    id: "assemblyai",
+    name: "AssemblyAI API",
+    category: "voice",
+    envVar: "ASSEMBLYAI_API_KEY",
+    description: "Cloud speech-to-text transcription endpoint",
+    models: ["best", "nano"],
+    defaultModel: "best",
+    chatSupported: false,
+  },
+  {
+    id: "custom",
+    name: "Custom API Provider",
+    category: "ai",
+    envVar: "CUSTOM_AI_BASE_URL",
+    description: "OpenAI-compatible self-hosted or custom server endpoint",
+    models: ["default"],
+    defaultModel: "default",
+    chatSupported: true,
+  },
+];
+
+export const CHAT_PROVIDERS = PROVIDERS.filter((p) => p.chatSupported);
+export const VOICE_PROVIDERS = PROVIDERS.filter((p) => p.category === "voice");
+
+export function getProviderMeta(id: string) {
+  return PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0];
+}
