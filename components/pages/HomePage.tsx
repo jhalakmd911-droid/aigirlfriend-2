@@ -112,16 +112,17 @@ function initialSettingsMap(): Record<CharacterId, CharacterRuntimeSettings> {
     lily: defaultCharacterSettings("lily"),
     emma: defaultCharacterSettings("emma"),
     jan: defaultCharacterSettings("jan"),
+    jin: defaultCharacterSettings("jin"),
     maya: defaultCharacterSettings("maya"),
   };
 }
 
 function initialMessagesMap(): Record<CharacterId, ChatMessage[]> {
-  return { lily: [], emma: [], jan: [], maya: [] };
+  return { lily: [], emma: [], jan: [], jin: [], maya: [] };
 }
 
 function initialMemoriesMap(): Record<CharacterId, MemoryItem[]> {
-  return { lily: [], emma: [], jan: [], maya: [] };
+  return { lily: [], emma: [], jan: [], jin: [], maya: [] };
 }
 
 export default function HomePage() {
@@ -138,6 +139,7 @@ export default function HomePage() {
     lily: null,
     emma: null,
     jan: null,
+    jin: null,
     maya: null,
   });
   const [activeModelRecord, setActiveModelRecord] = useState<StoredModelRecord | null>(null);
@@ -163,18 +165,21 @@ export default function HomePage() {
       lily: loadCharSettings("lily"),
       emma: loadCharSettings("emma"),
       jan: loadCharSettings("jan"),
+      jin: loadCharSettings("jin"),
       maya: loadCharSettings("maya"),
     });
     setMessagesMap({
       lily: loadMessages("lily"),
       emma: loadMessages("emma"),
       jan: loadMessages("jan"),
+      jin: loadMessages("jin"),
       maya: loadMessages("maya"),
     });
     setMemoriesMap({
       lily: loadMemories("lily"),
       emma: loadMemories("emma"),
       jan: loadMemories("jan"),
+      jin: loadMemories("jin"),
       maya: loadMemories("maya"),
     });
     setLedger(loadLedger());
@@ -410,12 +415,14 @@ export default function HomePage() {
     lily: memoriesMap.lily.length,
     emma: memoriesMap.emma.length,
     jan: memoriesMap.jan.length,
+    jin: memoriesMap.jin.length,
     maya: memoriesMap.maya.length,
   };
   const messageCounts: Record<CharacterId, number> = {
     lily: messagesMap.lily.length,
     emma: messagesMap.emma.length,
     jan: messagesMap.jan.length,
+    jin: messagesMap.jin.length,
     maya: messagesMap.maya.length,
   };
 

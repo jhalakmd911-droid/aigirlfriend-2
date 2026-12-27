@@ -651,7 +651,7 @@ export default function ChatVoiceModal({
                               m.content.slice(0, 180),
                               character.id === "lily"
                                 ? "business"
-                                : character.id === "jan"
+                                : character.id === "jin"
                                 ? "music"
                                 : character.id === "maya"
                                 ? "wellness"

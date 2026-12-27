@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     }
 
     const rawCharId = String(body.characterId ?? "maya");
-    const charId: CharacterId = ["lily", "emma", "jan", "maya"].includes(rawCharId)
+    const charId: CharacterId = ["lily", "emma", "jan", "jin", "maya"].includes(rawCharId)
       ? (rawCharId as CharacterId)
       : "maya";
     const char = getCharacter(charId);

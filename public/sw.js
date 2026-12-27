@@ -1,13 +1,14 @@
-const CACHE_NAME = "ai-gf-pwa-v3";
+const CACHE_NAME = "ai-gf-pwa-v4";
 const STATIC_ASSETS = [
   "/",
   "/icon.svg",
   "/icon-192x192.png",
   "/icon-512x512.png",
-  "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
-  "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
-  "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
-  "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
+  "/assets/aistudio/file_000000004f4c9208806bd5fdad9e0380_20fae752.png",
+  "/assets/aistudio/file_0000000027c892089022741ac6c19af5_70d4ac4a.png",
+  "/assets/aistudio/file_00000000f368921199e7f94344b518ff_a641ad41.png",
+  "/assets/aistudio/file_000000005fc492118798c6563da17be0_2085a0c3.png",
+  "/assets/aistudio/file_0000000013409208b63a40d5e2e2e944_914a479b.png",
 ];
 
 self.addEventListener("install", (event) => {

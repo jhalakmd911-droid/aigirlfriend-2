@@ -759,15 +759,15 @@ input:focus, textarea:focus, select:focus {
 .ui-char-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
 }
 
 .ui-char-card {
   position: relative;
-  width: 80px;
+  width: 72px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 11px;
   overflow: hidden;
   border: 2px solid var(--card-accent, #60a5fa);
   background: rgba(16, 10, 44, 0.85);
@@ -791,7 +791,7 @@ input:focus, textarea:focus, select:focus {
 .ui-char-img-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 0.86;
+  aspect-ratio: 1 / 0.78;
   overflow: hidden;
   background: #2e1065;
 }
@@ -2102,12 +2102,12 @@ input:focus, textarea:focus, select:focus {
   }
 
   .ui-char-list {
-    gap: 5px;
+    gap: 3.5px;
   }
 
   .ui-char-card {
-    width: 56px;
-    border-radius: 9px;
+    width: 52px;
+    border-radius: 8px;
     border-width: 1.5px;
   }
 

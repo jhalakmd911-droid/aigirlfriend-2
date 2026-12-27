@@ -28,34 +28,40 @@ interface Character3DStageProps {
   onModelInspected?: (stats: ModelInspectionStats | null) => void;
 }
 
-// Individual user-provided character artwork, cleanly cropped to each center figure
+// Clean full-body user-provided character artwork with glowing neon name signs
 const CHARACTER_VISUAL: Record<
   CharacterId,
   { src: string; size: string; pos: string; bg: string }
 > = {
   lily: {
-    src: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
-    size: "215% auto",
-    pos: "46% 6%",
-    bg: "linear-gradient(160deg, #0b1946 0%, #1e1b6a 48%, #0f172a 100%)",
+    src: "/assets/aistudio/file_000000004f4c9208806bd5fdad9e0380_20fae752.png",
+    size: "contain",
+    pos: "50% center",
+    bg: "linear-gradient(160deg, #160c3a 0%, #3b1d7a 48%, #0f172a 100%)",
   },
   emma: {
-    src: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
-    size: "255% auto",
-    pos: "47% 8%",
-    bg: "linear-gradient(160deg, #4a0d47 0%, #9d174d 48%, #2e1065 100%)",
+    src: "/assets/aistudio/file_0000000027c892089022741ac6c19af5_70d4ac4a.png",
+    size: "contain",
+    pos: "50% center",
+    bg: "linear-gradient(160deg, #3b0b4a 0%, #7e22ce 48%, #2e1065 100%)",
   },
   jan: {
-    src: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
-    size: "245% auto",
-    pos: "50% 8%",
+    src: "/assets/aistudio/file_00000000f368921199e7f94344b518ff_a641ad41.png",
+    size: "contain",
+    pos: "50% center",
+    bg: "linear-gradient(160deg, #2b1056 0%, #86198f 48%, #1e1b4b 100%)",
+  },
+  jin: {
+    src: "/assets/aistudio/file_000000005fc492118798c6563da17be0_2085a0c3.png",
+    size: "contain",
+    pos: "50% center",
     bg: "linear-gradient(160deg, #1d1042 0%, #5b21b6 48%, #0c4a6e 100%)",
   },
   maya: {
-    src: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
-    size: "205% auto",
-    pos: "46% 12%",
-    bg: "linear-gradient(160deg, #052e2b 0%, #0f4c81 48%, #1e1b4b 100%)",
+    src: "/assets/aistudio/file_0000000013409208b63a40d5e2e2e944_914a479b.png",
+    size: "contain",
+    pos: "50% center",
+    bg: "linear-gradient(160deg, #111844 0%, #312e81 48%, #0f4c81 100%)",
   },
 };
 

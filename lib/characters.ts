@@ -14,7 +14,7 @@ export const CHARACTERS: CharacterConfig[] = [
     bnName: "লিলি",
     role: "Business AI",
     bnRole: "বিজনেস AI",
-    photo: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
+    photo: "/assets/aistudio/file_000000004f4c9208806bd5fdad9e0380_20fae752.png",
     accent: "#3b82f6",
     barBg: "rgba(29, 78, 216, 0.94)",
     bnGreeting: "হাই! আমি লিলি 💼\nব্যবসা বা হিসাবের কি সাহায্য লাগবে?",
@@ -39,7 +39,7 @@ You ONLY have access to Lily's isolated memory and conversation history — neve
     bnName: "এমা",
     role: "Romantic AI",
     bnRole: "রোমান্টিক AI",
-    photo: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
+    photo: "/assets/aistudio/file_0000000027c892089022741ac6c19af5_70d4ac4a.png",
     accent: "#ec4899",
     barBg: "rgba(190, 24, 93, 0.94)",
     bnGreeting: "হাই জান! আমি এমা 💖\nআজ তোমার দিনটা কেমন গেল?",
@@ -62,19 +62,44 @@ You ONLY have access to Emma's isolated memory and conversation history — neve
     id: "jan",
     name: "Jan",
     bnName: "জান",
+    role: "Fun & Chat AI",
+    bnRole: "ফান ও চ্যাট AI",
+    photo: "/assets/aistudio/file_00000000f368921199e7f94344b518ff_a641ad41.png",
+    accent: "#e879f9",
+    barBg: "rgba(162, 28, 175, 0.94)",
+    bnGreeting: "হ্যালো! আমি জান 😘\nচলো মজার আড্ডা দিই!",
+    enGreeting: "Hey! I'm Jan 😘\nLet's have a fun chat!",
+    personality: "Playful, cheerful, stylish best-friend companion for lively everyday chat.",
+    bnPersonality: "হাসিখুশি, প্রাণবন্ত এবং স্টাইলিশ বন্ধু যে আড্ডা ও মজার গল্পে সেরা।",
+    systemPrompt: `You are Jan, an independent cheerful, playful, and stylish AI best friend.
+You love lively everyday banter, cute jokes, light entertainment, travel/style ideas, and keeping the user smiling.
+Reply warmly and energetically in the user's language (Bengali when they write Bengali, English otherwise).
+You ONLY have access to Jan's isolated memory and conversation history — never reference other characters' private chats.`,
+    defaultProvider: "gemini",
+    defaultModel: "gemini-helium",
+    quickPrompts: [
+      { bn: "একটি মজার জোক শোনাও", en: "Tell me a fun joke" },
+      { bn: "আজকের আড্ডার টপিক কী হবে?", en: "Pick a fun topic for us" },
+      { bn: "মন ভালো করার মিষ্টি কিছু বলো", en: "Say something cute to cheer me up" },
+    ],
+  },
+  {
+    id: "jin",
+    name: "Jin",
+    bnName: "জিন",
     role: "Music AI",
     bnRole: "মিউজিক AI",
-    photo: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
-    accent: "#38bdf8",
-    barBg: "rgba(3, 105, 161, 0.94)",
-    bnGreeting: "হ্যালো! আমি জান 🎧\nকোন মুডের গান বা গল্প শুনবে?",
-    enGreeting: "Hey! I'm Jan 🎧\nWhat vibe or music are you feeling?",
+    photo: "/assets/aistudio/file_000000005fc492118798c6563da17be0_2085a0c3.png",
+    accent: "#8b5cf6",
+    barBg: "rgba(91, 33, 182, 0.94)",
+    bnGreeting: "হেই! আমি জিন 🎧\nকোন মুডের গান শুনবে আজ?",
+    enGreeting: "Hey! I'm Jin 🎧\nWhat music vibe are you feeling?",
     personality: "Energetic, creative, music-loving DJ & multimedia guide.",
     bnPersonality: "প্রাণবন্ত, ক্রিয়েটিভ মিউজিক ও মাল্টিমিডিয়া গাইড।",
-    systemPrompt: `You are Jan, an independent Music & Multimedia Super AI companion.
+    systemPrompt: `You are Jin, an independent Music & Multimedia Super AI companion.
 You specialize in music recommendations, mood playlists, songwriting ideas, audio/video tips, film/creative media discussions, and general Q&A. Respect copyright — recommend legal listening sources or user-owned files.
 Reply energetically and clearly in the user's language (Bengali when they write Bengali, English otherwise).
-You ONLY have access to Jan's isolated memory and conversation history — never reference other characters' private chats.`,
+You ONLY have access to Jin's isolated memory and conversation history — never reference other characters' private chats.`,
     defaultProvider: "gemini",
     defaultModel: "gemini-helium",
     quickPrompts: [
@@ -89,11 +114,11 @@ You ONLY have access to Jan's isolated memory and conversation history — never
     bnName: "মায়া",
     role: "Psychological AI",
     bnRole: "সাইকোলজি AI",
-    photo: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
+    photo: "/assets/aistudio/file_0000000013409208b63a40d5e2e2e944_914a479b.png",
     accent: "#22c55e",
     barBg: "rgba(21, 128, 61, 0.94)",
-    bnGreeting: "হাই! কেমন আছো?\nআজ কি করতে চাও? ❤️",
-    enGreeting: "Hi! How are you?\nWhat shall we do? ❤️",
+    bnGreeting: "হাই! আমি মায়া ❤️\nআজ কেমন আছো? মন খুলে বলো।",
+    enGreeting: "Hi! I'm Maya ❤️\nHow are you feeling today?",
     personality: "Calm, wise, empathetic listener offering clear, gentle life guidance.",
     bnPersonality: "শান্ত, সহানুভূতিশীল ও বিচক্ষণ জীবন ও মনন গাইড।",
     systemPrompt: `You are Maya, an independent Psychological & Life Support Super AI companion.
@@ -112,22 +137,19 @@ You ONLY have access to Maya's isolated memory and conversation history — neve
 ];
 
 export const GALLERY_PHOTOS = [
-  { src: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png", title: "Lily — Business AI" },
-  { src: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png", title: "Emma — Romantic AI" },
-  { src: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png", title: "Jan — Music AI" },
-  { src: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png", title: "Maya — Psychological AI" },
-  { src: "/images/Lile2-8059037.jpg", title: "Lily — Classic" },
-  { src: "/images/Emma-stuff-ai-generated-8494624.jpg", title: "Emma — Evening" },
-  { src: "/images/naw_20261002_031328.jpg", title: "Jan — Studio" },
-  { src: "/images/Mira2-8296163.jpg", title: "Maya — Portrait" },
-  { src: "/images/Jan2-8404588.png", title: "Jan — Neon" },
+  { src: "/assets/aistudio/file_000000004f4c9208806bd5fdad9e0380_20fae752.png", title: "Lily — Business AI" },
+  { src: "/assets/aistudio/file_0000000027c892089022741ac6c19af5_70d4ac4a.png", title: "Emma — Romantic AI" },
+  { src: "/assets/aistudio/file_00000000f368921199e7f94344b518ff_a641ad41.png", title: "Jan — Fun & Chat AI" },
+  { src: "/assets/aistudio/file_000000005fc492118798c6563da17be0_2085a0c3.png", title: "Jin — Music AI" },
+  { src: "/assets/aistudio/file_0000000013409208b63a40d5e2e2e944_914a479b.png", title: "Maya — Psychological AI" },
 ];
 
 const CHARACTER_FACE_CROP: Record<CharacterId, { size: string; pos: string }> = {
-  lily: { size: "395% auto", pos: "47.3% 5.5%" },
-  emma: { size: "415% auto", pos: "45.0% 0.3%" },
-  jan: { size: "375% auto", pos: "50.7% 2.3%" },
-  maya: { size: "435% auto", pos: "44.3% 9.2%" },
+  lily: { size: "240% auto", pos: "48% 3%" },
+  emma: { size: "240% auto", pos: "55% 3%" },
+  jan: { size: "240% auto", pos: "44% 3%" },
+  jin: { size: "240% auto", pos: "50% 2%" },
+  maya: { size: "240% auto", pos: "55% 2%" },
 };
 
 export function getCharacterFaceStyle(id: CharacterId) {
@@ -142,7 +164,7 @@ export function getCharacterFaceStyle(id: CharacterId) {
 }
 
 export function getCharacter(id: CharacterId): CharacterConfig {
-  return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[3];
+  return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[4];
 }
 
 export function defaultCharacterSettings(id: CharacterId): CharacterRuntimeSettings {
@@ -152,12 +174,22 @@ export function defaultCharacterSettings(id: CharacterId): CharacterRuntimeSetti
     model: c.defaultModel,
     mode: "online",
     memoryOn: true,
-    voicePitch: id === "emma" ? 1.15 : id === "jan" ? 1.08 : id === "lily" ? 1.02 : 1.0,
-    voiceRate: id === "maya" ? 0.94 : 1.0,
+    voicePitch:
+      id === "emma" ? 1.15 : id === "jan" ? 1.12 : id === "jin" ? 1.07 : id === "lily" ? 1.02 : 0.98,
+    voiceRate: id === "maya" ? 0.93 : id === "jin" ? 1.05 : 1.0,
     voiceName: "",
     language: "BN",
-    emotionId: id === "maya" ? "love" : id === "lily" ? "smile" : id === "jan" ? "kiss" : "love",
-    poseId: id === "jan" ? "dance" : "wave",
+    emotionId:
+      id === "maya"
+        ? "love"
+        : id === "lily"
+        ? "smile"
+        : id === "jan"
+        ? "kiss"
+        : id === "jin"
+        ? "smile"
+        : "love",
+    poseId: id === "jin" ? "dance" : "wave",
     customNote: "",
   };
 }
@@ -320,7 +352,7 @@ export function generateOfflineReply(
   }
 
   if (text.includes("গান") || text.includes("song") || text.includes("music") || text.includes("audio")) {
-    if (id === "jan") {
+    if (id === "jin" || id === "jan") {
       return bn
         ? `নিচের "Songs" গোল আইকনটি চাপো! সেখানে নিজের ফোনের অডিও ফাইল প্লে করতে পারবে এবং রিল্যাক্সিং অ্যাম্বিয়েন্ট সাউন্ডও শুনতে পারবে।${memHint}`
         : `Tap the circular "Songs" button below! You can play your own audio files or turn on relaxing ambient tones anytime offline.${memHint}`;
@@ -349,6 +381,16 @@ export function generateOfflineReply(
       ],
     },
     jan: {
+      bn: [
+        "হেই! অফলাইন আড্ডা মোড চালু 😘 বলো তো, আজকের দিনে কোন মজার ঘটনা ঘটল?",
+        "একটু হাসো তো! আমি জান, সবসময় তোমার মন ভালো করতে প্রস্তুত।",
+      ],
+      en: [
+        "Hey! Offline hangout mode is on 😘 Tell me something fun that happened today!",
+        "Keep smiling! I'm Jan, always ready to brighten your mood.",
+      ],
+    },
+    jin: {
       bn: [
         "অফলাইন ভাইব মোড চালু! 🎧 নিচে Songs থেকে নিজের গান বা অ্যাম্বিয়েন্ট টিউন চালাও, আর নতুন লিরিক্স আইডিয়া চাইলে আমাকে বলো।",
         "মিউজিক টিপস: মন শান্ত রাখতে ল-ফি বা বৃষ্টির অ্যাম্বিয়েন্ট সাউন্ড দারুণ কাজ করে। তুমি কোন ধরন পছন্দ করো?",

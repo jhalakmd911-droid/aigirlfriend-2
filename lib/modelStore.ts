@@ -86,6 +86,7 @@ export async function listStoredModelMeta(): Promise<Record<CharacterId, StoredM
     lily: null,
     emma: null,
     jan: null,
+    jin: null,
     maya: null,
   };
   if (typeof indexedDB === "undefined") return out;

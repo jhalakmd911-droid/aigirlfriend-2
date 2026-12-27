@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   }
 
   const rawCharId = String(body.characterId ?? "maya");
-  if (!["lily", "emma", "jan", "maya"].includes(rawCharId)) {
+  if (!["lily", "emma", "jan", "jin", "maya"].includes(rawCharId)) {
     return NextResponse.json({ error: "Invalid character ID." }, { status: 400 });
   }
   const charId = rawCharId as CharacterId;

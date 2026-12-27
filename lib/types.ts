@@ -1,4 +1,4 @@
-export type CharacterId = "lily" | "emma" | "jan" | "maya";
+export type CharacterId = "lily" | "emma" | "jan" | "jin" | "maya";
 
 export type AIProviderId =
   | "gemini"
