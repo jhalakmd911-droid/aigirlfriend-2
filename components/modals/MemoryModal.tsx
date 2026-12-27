@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
+import { getCharacterFaceStyle } from "@/lib/characters";
 import type { CharacterConfig, MemoryItem } from "@/lib/types";
 
 interface MemoryModalProps {
@@ -45,12 +46,11 @@ export default function MemoryModal({
       <div className="ui-modal-sheet">
         <div className="ui-modal-head">
           <div className="ui-modal-head-left">
-            <img
-              src={character.photo}
-              alt={character.name}
+            <div
+              role="img"
+              aria-label={character.name}
               className="ui-modal-avatar"
-              style={{ borderColor: character.accent }}
-              referrerPolicy="no-referrer"
+              style={{ ...getCharacterFaceStyle(character.id), borderColor: character.accent }}
             />
             <div>
               <h3 className="ui-modal-title">{character.name} • Isolated Memory</h3>

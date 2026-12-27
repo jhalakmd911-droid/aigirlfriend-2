@@ -17,7 +17,12 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { CHARACTERS, exportFullBackup, importFullBackup } from "@/lib/characters";
+import {
+  CHARACTERS,
+  exportFullBackup,
+  getCharacterFaceStyle,
+  importFullBackup,
+} from "@/lib/characters";
 import { CHAT_PROVIDERS, PROVIDERS, getProviderMeta } from "@/lib/providers";
 import type {
   CharacterId,
@@ -377,12 +382,11 @@ export default function SettingsModal({
                 {CHARACTERS.map((c) => (
                   <div key={c.id} className="ui-provider-card">
                     <div className="ui-modal-head-left">
-                      <img
-                        src={c.photo}
-                        alt={c.name}
+                      <div
+                        role="img"
+                        aria-label={c.name}
                         className="ui-modal-avatar"
-                        style={{ borderColor: c.accent }}
-                        referrerPolicy="no-referrer"
+                        style={{ ...getCharacterFaceStyle(c.id), borderColor: c.accent }}
                       />
                       <div>
                         <strong>

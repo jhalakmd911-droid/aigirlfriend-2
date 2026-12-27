@@ -14,7 +14,7 @@ export const CHARACTERS: CharacterConfig[] = [
     bnName: "লিলি",
     role: "Business AI",
     bnRole: "বিজনেস AI",
-    photo: "/images/Lile2-8059037.jpg",
+    photo: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
     accent: "#3b82f6",
     barBg: "rgba(29, 78, 216, 0.94)",
     bnGreeting: "হাই! আমি লিলি 💼\nব্যবসা বা হিসাবের কি সাহায্য লাগবে?",
@@ -39,7 +39,7 @@ You ONLY have access to Lily's isolated memory and conversation history — neve
     bnName: "এমা",
     role: "Romantic AI",
     bnRole: "রোমান্টিক AI",
-    photo: "/images/Emma-stuff-ai-generated-8494624.jpg",
+    photo: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
     accent: "#ec4899",
     barBg: "rgba(190, 24, 93, 0.94)",
     bnGreeting: "হাই জান! আমি এমা 💖\nআজ তোমার দিনটা কেমন গেল?",
@@ -64,7 +64,7 @@ You ONLY have access to Emma's isolated memory and conversation history — neve
     bnName: "জান",
     role: "Music AI",
     bnRole: "মিউজিক AI",
-    photo: "/images/naw_20261002_031328.jpg",
+    photo: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
     accent: "#38bdf8",
     barBg: "rgba(3, 105, 161, 0.94)",
     bnGreeting: "হ্যালো! আমি জান 🎧\nকোন মুডের গান বা গল্প শুনবে?",
@@ -89,7 +89,7 @@ You ONLY have access to Jan's isolated memory and conversation history — never
     bnName: "মায়া",
     role: "Psychological AI",
     bnRole: "সাইকোলজি AI",
-    photo: "/images/Mira2-8296163.jpg",
+    photo: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
     accent: "#22c55e",
     barBg: "rgba(21, 128, 61, 0.94)",
     bnGreeting: "হাই! কেমন আছো?\nআজ কি করতে চাও? ❤️",
@@ -112,16 +112,34 @@ You ONLY have access to Maya's isolated memory and conversation history — neve
 ];
 
 export const GALLERY_PHOTOS = [
-  { src: "/images/Lile2-8059037.jpg", title: "Lily — Executive" },
+  { src: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png", title: "Lily — Business AI" },
+  { src: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png", title: "Emma — Romantic AI" },
+  { src: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png", title: "Jan — Music AI" },
+  { src: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png", title: "Maya — Psychological AI" },
+  { src: "/images/Lile2-8059037.jpg", title: "Lily — Classic" },
   { src: "/images/Emma-stuff-ai-generated-8494624.jpg", title: "Emma — Evening" },
   { src: "/images/naw_20261002_031328.jpg", title: "Jan — Studio" },
   { src: "/images/Mira2-8296163.jpg", title: "Maya — Portrait" },
-  { src: "/images/Jan-ai-generated-8285212.jpg", title: "Jan — Vibe" },
   { src: "/images/Jan2-8404588.png", title: "Jan — Neon" },
-  { src: "/images/Mira-ai-8612900.jpg", title: "Maya — Glow" },
-  { src: "/images/Nadia007-ai-generated-8822022.jpg", title: "Rose — Classic" },
-  { src: "/images/file_0000000054c48208bd707ad47cc88d38.png", title: "Companion — Studio" },
 ];
+
+const CHARACTER_FACE_CROP: Record<CharacterId, { size: string; pos: string }> = {
+  lily: { size: "395% auto", pos: "47.3% 5.5%" },
+  emma: { size: "415% auto", pos: "45.0% 0.3%" },
+  jan: { size: "375% auto", pos: "50.7% 2.3%" },
+  maya: { size: "435% auto", pos: "44.3% 9.2%" },
+};
+
+export function getCharacterFaceStyle(id: CharacterId) {
+  const c = getCharacter(id);
+  const crop = CHARACTER_FACE_CROP[id];
+  return {
+    backgroundImage: `url("${c.photo}")`,
+    backgroundSize: crop.size,
+    backgroundPosition: crop.pos,
+    backgroundRepeat: "no-repeat" as const,
+  };
+}
 
 export function getCharacter(id: CharacterId): CharacterConfig {
   return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[3];

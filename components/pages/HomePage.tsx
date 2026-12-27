@@ -41,6 +41,7 @@ import {
   clearCharacterData,
   defaultCharacterSettings,
   getCharacter,
+  getCharacterFaceStyle,
   loadCharSettings,
   loadLedger,
   loadMemories,
@@ -486,11 +487,11 @@ export default function HomePage() {
               className="ui-profile-pill"
               onClick={() => setShowDropdown((prev) => !prev)}
             >
-              <img
-                src={activeChar.photo}
-                alt={activeChar.name}
+              <div
+                role="img"
+                aria-label={activeChar.name}
                 className="ui-pill-avatar"
-                referrerPolicy="no-referrer"
+                style={getCharacterFaceStyle(activeChar.id)}
               />
               <div className="ui-pill-info">
                 <span className="ui-pill-name">{activeChar.name}</span>
@@ -536,11 +537,11 @@ export default function HomePage() {
                       setShowDropdown(false);
                     }}
                   >
-                    <img
-                      src={char.photo}
-                      alt={char.name}
+                    <div
+                      role="img"
+                      aria-label={char.name}
                       className="ui-dropdown-avatar"
-                      referrerPolicy="no-referrer"
+                      style={getCharacterFaceStyle(char.id)}
                     />
                     <span style={{ flex: 1 }}>{char.name}</span>
                     <span style={{ fontSize: "9px", color: "#cbd5e1" }}>{char.role}</span>
@@ -619,11 +620,11 @@ export default function HomePage() {
                   }
                 >
                   <div className="ui-char-img-wrap">
-                    <img
-                      src={char.photo}
-                      alt={char.name}
+                    <div
+                      role="img"
+                      aria-label={char.name}
                       className="ui-char-img"
-                      referrerPolicy="no-referrer"
+                      style={getCharacterFaceStyle(char.id)}
                     />
                     <span className="ui-char-dot" />
                   </div>

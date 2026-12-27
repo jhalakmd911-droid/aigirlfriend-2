@@ -1,6 +1,7 @@
 "use client";
 
 import { Box, Calculator, MessageSquareText, RotateCcw, Trash2, Upload, Volume2, X } from "lucide-react";
+import { getCharacterFaceStyle } from "@/lib/characters";
 import { CHAT_PROVIDERS, getProviderMeta } from "@/lib/providers";
 import type { CharacterConfig, CharacterRuntimeSettings } from "@/lib/types";
 import type { StoredModelMeta } from "@/lib/modelStore";
@@ -60,12 +61,11 @@ export default function ProfileModal({
 
         <div className="ui-modal-scroll">
           <div className="ui-profile-hero">
-            <img
-              src={character.photo}
-              alt={character.name}
+            <div
+              role="img"
+              aria-label={character.name}
               className="ui-profile-photo"
-              style={{ borderColor: character.accent }}
-              referrerPolicy="no-referrer"
+              style={{ ...getCharacterFaceStyle(character.id), borderColor: character.accent }}
             />
             <div className="ui-profile-info">
               <strong style={{ color: character.accent }}>{character.role}</strong>

@@ -594,10 +594,11 @@ input:focus, textarea:focus, select:focus {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
   border: 1.5px solid rgba(255, 255, 255, 0.7);
   flex-shrink: 0;
+  display: block;
 }
 
 .ui-pill-info {
@@ -724,9 +725,11 @@ input:focus, textarea:focus, select:focus {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
   border: 1px solid rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+  display: block;
 }
 
 /* ---- MIDDLE AREA ---- */
@@ -796,8 +799,8 @@ input:focus, textarea:focus, select:focus {
 .ui-char-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
   display: block;
 }
 
@@ -1454,10 +1457,11 @@ input:focus, textarea:focus, select:focus {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
   border: 2px solid #a855f7;
   flex-shrink: 0;
+  display: block;
 }
 
 .ui-modal-title {
@@ -1659,8 +1663,9 @@ input:focus, textarea:focus, select:focus {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
+  display: block;
 }
 .ui-call-state { margin: 0; font-size: 13px; font-weight: 700; }
 .ui-call-caption {
@@ -1790,10 +1795,11 @@ input:focus, textarea:focus, select:focus {
   width: 78px;
   height: 92px;
   border-radius: 12px;
-  object-fit: cover;
-  object-position: center 14%;
+  background-color: #2e1065;
+  background-repeat: no-repeat;
   border: 2px solid #a855f7;
   flex-shrink: 0;
+  display: block;
 }
 .ui-profile-info p { margin: 3px 0 6px; font-size: 11px; color: #e2e8f0; }
 .ui-profile-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

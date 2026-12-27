@@ -22,7 +22,7 @@ import type {
   ChatMessage,
   MemoryItem,
 } from "@/lib/types";
-import { generateOfflineReply } from "@/lib/characters";
+import { generateOfflineReply, getCharacterFaceStyle } from "@/lib/characters";
 
 interface ChatVoiceModalProps {
   mode: "chat" | "voice" | "call";
@@ -182,12 +182,11 @@ export default function ChatVoiceModal({
         {/* Header */}
         <div className="ui-modal-head">
           <div className="ui-modal-head-left">
-            <img
-              src={character.photo}
-              alt={character.name}
+            <div
+              role="img"
+              aria-label={character.name}
               className="ui-modal-avatar"
-              style={{ borderColor: character.accent }}
-              referrerPolicy="no-referrer"
+              style={{ ...getCharacterFaceStyle(character.id), borderColor: character.accent }}
             />
             <div>
               <h3 className="ui-modal-title">
@@ -241,7 +240,12 @@ export default function ChatVoiceModal({
         {isCallLayout ? (
           <div className="ui-call-stage">
             <div className={`ui-call-avatar-ring ${isSpeaking ? "is-speaking" : isListening ? "is-listening" : ""}`} style={{ borderColor: character.accent }}>
-              <img src={character.photo} alt={character.name} className="ui-call-avatar" referrerPolicy="no-referrer" />
+              <div
+                role="img"
+                aria-label={character.name}
+                className="ui-call-avatar"
+                style={getCharacterFaceStyle(character.id)}
+              />
             </div>
             <p className="ui-call-state">
               {isListening

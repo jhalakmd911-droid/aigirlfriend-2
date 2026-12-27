@@ -27,14 +27,35 @@ interface Character3DStageProps {
   onModelInspected?: (stats: ModelInspectionStats | null) => void;
 }
 
-const REFERENCE_SHEET = "/assets/aistudio/file_00000000abb49208861b947595483a81_c8dc8e69.png";
-
-// Match the 4 distinct full-body columns of the user's supplied reference sheet
-const REF_SLICE_POS: Record<CharacterId, { x: string; bg: string }> = {
-  lily: { x: "0%", bg: "linear-gradient(160deg, #0b1946 0%, #1e3a8a 48%, #0f172a 100%)" },
-  emma: { x: "33.33%", bg: "linear-gradient(160deg, #4a0d47 0%, #be185d 48%, #2e1065 100%)" },
-  jan: { x: "66.66%", bg: "linear-gradient(160deg, #1d1042 0%, #5b21b6 48%, #0c4a6e 100%)" },
-  maya: { x: "100%", bg: "linear-gradient(160deg, #052e2b 0%, #0f766e 48%, #1e1b4b 100%)" },
+// Individual user-provided character artwork, cleanly cropped to each center figure
+const CHARACTER_VISUAL: Record<
+  CharacterId,
+  { src: string; size: string; pos: string; bg: string }
+> = {
+  lily: {
+    src: "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
+    size: "215% auto",
+    pos: "46% 6%",
+    bg: "linear-gradient(160deg, #0b1946 0%, #1e1b6a 48%, #0f172a 100%)",
+  },
+  emma: {
+    src: "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
+    size: "255% auto",
+    pos: "47% 8%",
+    bg: "linear-gradient(160deg, #4a0d47 0%, #9d174d 48%, #2e1065 100%)",
+  },
+  jan: {
+    src: "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
+    size: "245% auto",
+    pos: "50% 8%",
+    bg: "linear-gradient(160deg, #1d1042 0%, #5b21b6 48%, #0c4a6e 100%)",
+  },
+  maya: {
+    src: "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
+    size: "205% auto",
+    pos: "46% 12%",
+    bg: "linear-gradient(160deg, #052e2b 0%, #0f4c81 48%, #1e1b4b 100%)",
+  },
 };
 
 const POSE_ALIASES: Record<string, string[]> = {
@@ -402,12 +423,12 @@ export default function Character3DStage({
     };
   }, [modelRecord, accent]);
 
-  const refSlice = REF_SLICE_POS[characterId];
+  const visual = CHARACTER_VISUAL[characterId];
 
   // If a real GLB/GLTF 3D model is loaded for THIS character, render it in Three.js
   if (modelRecord) {
     return (
-      <div className="ui-bg-stage" style={{ background: refSlice.bg }}>
+      <div className="ui-bg-stage" style={{ background: visual.bg }}>
         <div ref={mountRef} className="ui-3d-canvas-host" aria-label={`${characterName} 3D Model`} />
         {loadError && <div className="ui-3d-error">{loadError}</div>}
         <div className="ui-bg-tint" style={{ pointerEvents: "none" }} />
@@ -415,9 +436,9 @@ export default function Character3DStage({
     );
   }
 
-  // Otherwise display ONLY this character's full-body visual identity column from the supplied reference sheet
+  // Display ONLY this character's cleanly cropped full-body figure from the user's uploaded image
   return (
-    <div className="ui-bg-stage" style={{ background: refSlice.bg }}>
+    <div className="ui-bg-stage" style={{ background: visual.bg }}>
       <img
         src={referenceFallbackPhoto}
         alt=""
@@ -427,11 +448,12 @@ export default function Character3DStage({
       />
       <div
         role="img"
-        aria-label={`${characterName} full-body reference`}
+        aria-label={`${characterName} character`}
         className={`ui-ref-fullbody pose-${poseId} ${isSpeaking ? "is-speaking" : ""}`}
         style={{
-          backgroundImage: `url(${REFERENCE_SHEET})`,
-          backgroundPosition: `${refSlice.x} 28%`,
+          backgroundImage: `url(${visual.src})`,
+          backgroundSize: visual.size,
+          backgroundPosition: visual.pos,
         }}
       />
       <div className="ui-bg-tint" />
