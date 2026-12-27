@@ -185,8 +185,8 @@ export default function ProfileModal({
                   onChange={(e) => onUpdateSettings({ voiceName: e.target.value })}
                 >
                   <option value="">Auto-select female voice</option>
-                  {voices.map((v) => (
-                    <option key={v.name} value={v.name}>
+                  {voices.map((v, idx) => (
+                    <option key={`${v.voiceURI || v.name}__${v.lang}__${idx}`} value={v.name}>
                       {v.name} ({v.lang})
                     </option>
                   ))}

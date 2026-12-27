@@ -1,13 +1,13 @@
-const CACHE_NAME = "ai-gf-pwa-v2";
+const CACHE_NAME = "ai-gf-pwa-v3";
 const STATIC_ASSETS = [
   "/",
   "/icon.svg",
   "/icon-192x192.png",
   "/icon-512x512.png",
-  "/images/Lile2-8059037.jpg",
-  "/images/Emma-stuff-ai-generated-8494624.jpg",
-  "/images/naw_20261002_031328.jpg",
-  "/images/Mira2-8296163.jpg",
+  "/assets/aistudio/file_0000000070a49208a8cf174c428fb3a4_1ef6504b.png",
+  "/assets/aistudio/file_000000003bc89208aa24b7cfb16035b6_03848da5.png",
+  "/assets/aistudio/file_00000000665c9208b4e01ec32d1cf671_b0d7ebc3.png",
+  "/assets/aistudio/file_0000000030409208a89bfae968ebc27b_c2cbbecd.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -39,15 +39,18 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  if (req.mode === "navigate") {
+  // Network-first for HTML navigations and Next.js JS/CSS chunks to prevent hydration mismatches
+  if (req.mode === "navigate" || url.pathname.startsWith("/_next/")) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          if (res.ok && !url.pathname.includes("webpack-hmr")) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
           return res;
         })
-        .catch(() => caches.match("/") || caches.match(req))
+        .catch(() => caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("/") : undefined)))
     );
     return;
   }
