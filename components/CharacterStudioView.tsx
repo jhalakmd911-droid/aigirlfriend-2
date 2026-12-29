@@ -62,11 +62,11 @@ interface CharacterStudioViewProps {
 }
 
 const VOICE_PRESETS = [
-  { id: "soft", label: "Soft Voice", pitch: 1.05, rate: 0.94 },
-  { id: "sweet", label: "Sweet Voice", pitch: 1.15, rate: 0.98 },
-  { id: "cheerful", label: "Cheerful", pitch: 1.12, rate: 1.05 },
-  { id: "calm", label: "Calm & Warm", pitch: 0.96, rate: 0.9 },
-  { id: "bright", label: "Energetic", pitch: 1.08, rate: 1.08 },
+  { id: "soft", label: "Soft Voice", pitch: 1.05, rate: 0.93 },
+  { id: "sweet", label: "Sweet Voice", pitch: 1.12, rate: 0.94 },
+  { id: "cheerful", label: "Cheerful", pitch: 1.1, rate: 1.0 },
+  { id: "calm", label: "Calm & Warm", pitch: 1.0, rate: 0.9 },
+  { id: "bright", label: "Energetic", pitch: 1.08, rate: 0.98 },
 ];
 
 const MOOD_OPTIONS = [

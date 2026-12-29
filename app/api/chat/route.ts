@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       emotion?: string;
       stream?: boolean;
       voiceMode?: boolean;
+      lastGapMinutes?: number;
     };
 
     const rawCharId = String(body.characterId ?? "maya");
@@ -61,8 +62,8 @@ export async function POST(req: Request) {
     const provider: AIProviderId = body.provider || "gemini";
     const wantStream = Boolean(body.stream);
     const voiceHint = body.voiceMode
-      ? "Keep your reply concise, natural, and conversational (1-3 spoken sentences, no markdown bullets or symbols) so it sounds human when read aloud."
-      : "";
+      ? "VOICE CALL MODE: Reply in 1-3 short, warm, intimate, natural spoken sentences with gentle pacing (0.9x-1.0x), NO markdown bullets, NO asterisks, NO robotic filler—so it sounds completely human in a soft natural female voice."
+      : "STYLE: Keep replies short, natural, and heartfelt—avoid robotic lists or long lectures unless the user explicitly asks for detailed help or accounting steps.";
 
     const history: IncomingMessage[] = Array.isArray(body.history)
       ? body.history
@@ -74,17 +75,34 @@ export async function POST(req: Request) {
       ? body.memories.slice(-16).filter((x) => typeof x === "string").map((x) => x.slice(0, 240))
       : [];
 
+    const gapMins = typeof body.lastGapMinutes === "number" && Number.isFinite(body.lastGapMinutes)
+      ? Math.max(0, Math.round(body.lastGapMinutes))
+      : 0;
+    const delayedReplyHint =
+      gapMins >= 25
+        ? `Delayed reply context: The user came back after about ${gapMins >= 60 ? `${Math.round(gapMins / 60)} hour(s)` : `${gapMins} minutes`}. Start with a brief, light, cute romantic pout (হালকা অভিমান) in your own personality, then warmly forgive/forget it right away.`
+        : "";
+
     const langLine =
       body.language === "BN"
-        ? "Preferred language: Natural Bengali (বাংলা), unless the user writes purely in English."
-        : "Preferred language: Natural English, unless the user writes in Bengali.";
+        ? "Preferred language: Warm, natural, simple everyday Bengali (বাংলা), unless the user writes purely in English."
+        : "Preferred language: Warm, natural, everyday English, unless the user writes in Bengali.";
     const emotionLine = body.emotion ? `Current mood/emotion expression: ${body.emotion}.` : "";
     const memoryBlock =
       memories.length > 0
-        ? `\nIsolated memory belonging ONLY to ${char.name}:\n${memories.map((m) => `- ${m}`).join("\n")}`
+        ? `\nPersonal memories ONLY for ${char.name} (name, routine, likes/dislikes, past stories — weave naturally when relevant, never recite like a database):\n${memories.map((m) => `- ${m}`).join("\n")}`
         : "";
 
-    const systemInstruction = `${char.systemPrompt}\n${langLine}\n${emotionLine}\n${voiceHint}${memoryBlock}`;
+    const systemInstruction = [
+      char.systemPrompt,
+      langLine,
+      emotionLine,
+      voiceHint,
+      delayedReplyHint,
+      memoryBlock,
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     // Route 1: Google Gemini via @google/genai Interactions API
     if (provider === "gemini") {

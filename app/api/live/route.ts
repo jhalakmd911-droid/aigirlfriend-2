@@ -51,15 +51,16 @@ export async function POST(req: Request) {
     : [];
   const langLine =
     body.language === "BN"
-      ? "Speak naturally in warm Bengali (বাংলা) unless the user speaks English. Keep replies concise (1-3 spoken sentences) for real-time voice conversation."
-      : "Speak naturally in warm English unless the user speaks Bengali. Keep replies concise (1-3 spoken sentences) for real-time voice conversation.";
+      ? "Speak naturally in warm, heartfelt everyday Bengali (বাংলা) unless the user speaks English. Keep replies concise (1-3 short spoken sentences) for real-time voice conversation."
+      : "Speak naturally in warm, heartfelt everyday English unless the user speaks Bengali. Keep replies concise (1-3 short spoken sentences) for real-time voice conversation.";
+  const voiceLockLine = `CRITICAL VOICE RULE: You are a real woman. ALWAYS speak strictly in a soft, warm, expressive natural FEMALE voice at a calm human pace (0.9x-1.0x), matching this style: ${profile.geminiStyle}. Never use a male voice or robotic tone.`;
   const emotionLine = body.emotion ? `Current emotion: ${body.emotion}.` : "";
   const memoryLine =
     memories.length > 0
-      ? `\nIsolated memory belonging ONLY to ${char.name}:\n${memories.map((m) => `- ${m}`).join("\n")}`
+      ? `\nPersonal memories ONLY for ${char.name} (weave naturally when relevant):\n${memories.map((m) => `- ${m}`).join("\n")}`
       : "";
 
-  const systemInstruction = `${char.systemPrompt}\n${langLine}\n${emotionLine}${memoryLine}`;
+  const systemInstruction = `${char.systemPrompt}\n${langLine}\n${voiceLockLine}\n${emotionLine}${memoryLine}`;
 
   const encoder = new TextEncoder();
 

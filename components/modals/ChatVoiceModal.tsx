@@ -148,6 +148,9 @@ export default function ChatVoiceModal({
     onStopSpeak();
 
     const latestHistory = messagesRef.current;
+    const prevTimestamp = latestHistory.length > 0 ? latestHistory[latestHistory.length - 1].timestamp : 0;
+    const lastGapMinutes =
+      prevTimestamp > 0 ? Math.max(0, Math.round((Date.now() - prevTimestamp) / 60000)) : 0;
     const userMsg: ChatMessage = {
       id: `u_${Date.now()}`,
       role: "user",
@@ -230,6 +233,7 @@ export default function ChatVoiceModal({
             emotion: settings.emotionId,
             stream: true,
             voiceMode: isVoiceExperience,
+            lastGapMinutes,
           }),
         });
 
@@ -333,7 +337,8 @@ export default function ChatVoiceModal({
         character.id,
         text,
         settings.language,
-        settings.memoryOn ? memories : []
+        settings.memoryOn ? memories : [],
+        lastGapMinutes
       );
       const aiMsg: ChatMessage = {
         id: `a_${Date.now()}`,

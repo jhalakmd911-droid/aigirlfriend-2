@@ -121,6 +121,13 @@ export default function VideoCallOverlay({
     setLastUserLine(clean);
     setThinking(true);
 
+    const prevTimestamp =
+      messagesRef.current.length > 0
+        ? messagesRef.current[messagesRef.current.length - 1].timestamp
+        : 0;
+    const lastGapMinutes =
+      prevTimestamp > 0 ? Math.max(0, Math.round((Date.now() - prevTimestamp) / 60000)) : 0;
+
     const userMsg: ChatMessage = {
       id: `vc_u_${Date.now()}`,
       role: "user",
@@ -150,6 +157,7 @@ export default function VideoCallOverlay({
             language: settings.language,
             emotion: settings.emotionId,
             voiceMode: true,
+            lastGapMinutes,
           }),
         });
         if (res.ok) {
@@ -166,7 +174,13 @@ export default function VideoCallOverlay({
     }
 
     if (!replyText) {
-      replyText = generateOfflineReply(character.id, clean, settings.language, memories);
+      replyText = generateOfflineReply(
+        character.id,
+        clean,
+        settings.language,
+        settings.memoryOn ? memories : [],
+        lastGapMinutes
+      );
     }
 
     const aiMsg: ChatMessage = {

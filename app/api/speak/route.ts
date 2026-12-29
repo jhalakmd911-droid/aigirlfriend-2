@@ -82,6 +82,7 @@ export async function POST(req: Request) {
                   "Cache-Control": "no-store",
                   "X-Voice-Engine": "azure-neural",
                   "X-Voice-Name": voiceName,
+                  "X-Voice-Gender": "female",
                 },
               });
             }
@@ -106,7 +107,7 @@ export async function POST(req: Request) {
                 annotations: [
                   {
                     type: "speech_metadata",
-                    style: `${profile.geminiStyle} Current emotion: ${emotionStyle}. Spoken by ${char.name}.`,
+                    style: `${profile.geminiStyle} CRITICAL: FEMALE VOICE ONLY. Never produce a male or deep masculine voice. Emotion: ${emotionStyle}. Warm, smiling, natural human delivery for ${char.name}.`,
                   },
                 ],
               },
@@ -133,6 +134,7 @@ export async function POST(req: Request) {
                 "Cache-Control": "no-store",
                 "X-Voice-Engine": "gemini-tts",
                 "X-Voice-Name": profile.geminiVoice,
+                "X-Voice-Gender": "female",
               },
             });
           }
@@ -142,12 +144,15 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3. Optional Engine: ElevenLabs Multilingual v2
+    // 3. Optional Engine: ElevenLabs Multilingual v2 (Female voices only)
     if (preferred === "auto" || preferred === "elevenlabs") {
       const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
       if (apiKey) {
         try {
-          const voiceId = body.voiceId || process.env.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL";
+          // Default to verified female ElevenLabs voice ("Sarah" / EXAVITQu4vr4xnSDxMaL)
+          // Ignore arbitrary client voiceId overrides to prevent accidental male voices
+          const envFemaleVoice = process.env.ELEVENLABS_VOICE_ID?.trim();
+          const voiceId = envFemaleVoice || "EXAVITQu4vr4xnSDxMaL";
           const upstream = await fetch(
             `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
             {
@@ -160,7 +165,12 @@ export async function POST(req: Request) {
               body: JSON.stringify({
                 text,
                 model_id: "eleven_multilingual_v2",
-                voice_settings: { stability: 0.55, similarity_boost: 0.78 },
+                voice_settings: {
+                  stability: profile.elevenLabsStability,
+                  similarity_boost: profile.elevenLabsSimilarity,
+                  style: profile.elevenLabsStyle,
+                  use_speaker_boost: true,
+                },
               }),
             }
           );
@@ -173,6 +183,7 @@ export async function POST(req: Request) {
                 "Content-Type": "audio/mpeg",
                 "Cache-Control": "no-store",
                 "X-Voice-Engine": "elevenlabs",
+                "X-Voice-Gender": "female",
               },
             });
           }

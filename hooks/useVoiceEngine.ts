@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getVoiceProfile } from "@/lib/voices";
+import {
+  clampFemininePitch,
+  clampNaturalSpeechRate,
+  getVoiceProfile,
+  isKnownFemaleVoiceName,
+  isMaleVoiceName,
+} from "@/lib/voices";
 import type { CharacterId, VoiceEngineKind, VoiceInteractionMode } from "@/lib/types";
 
 interface SpeechRecognitionAlternative {
@@ -44,30 +50,58 @@ export interface SpeakOptions {
   onDone?: () => void;
 }
 
-const MALE_VOICE_BLOCKLIST = /\b(male|david|mark|george|daniel|ryan|guy|eric|andrew|steffan|roger|christopher|ravi|hemant|pradeep|bashkar|alex|fred|jorge)\b/i;
+interface VoicePickResult {
+  voice?: SpeechSynthesisVoice;
+  blockedMaleOnly: boolean;
+}
 
 function pickFemaleVoice(
   available: SpeechSynthesisVoice[],
   isBengali: boolean,
   charId: CharacterId,
   preferredName?: string
-): SpeechSynthesisVoice | undefined {
-  if (preferredName) {
-    const exact = available.find((v) => v.name === preferredName);
-    if (exact) return exact;
+): VoicePickResult {
+  const safeAll = available.filter((v) => !isMaleVoiceName(v.name));
+
+  // Strictly reject any saved/selected male voice name
+  if (preferredName && !isMaleVoiceName(preferredName)) {
+    const exact = safeAll.find((v) => v.name === preferredName);
+    if (exact) return { voice: exact, blockedMaleOnly: false };
   }
+
   const profile = getVoiceProfile(charId);
-  const langMatch = available.filter((v) =>
+  const langMatchAll = available.filter((v) =>
     isBengali ? v.lang.toLowerCase().startsWith("bn") : v.lang.toLowerCase().startsWith("en")
   );
-  const femaleCandidates = langMatch.filter((v) => !MALE_VOICE_BLOCKLIST.test(v.name));
-  const pool = femaleCandidates.length > 0 ? femaleCandidates : langMatch;
+  const langSafe = langMatchAll.filter((v) => !isMaleVoiceName(v.name));
 
-  return (
-    pool.find((v) => profile.browserVoiceHints.test(v.name)) ??
-    pool.find((v) => /female|woman|girl|google|natural|neural/i.test(v.name)) ??
-    pool[0]
-  );
+  // If the device ONLY has explicitly male voices for this language, block male playback strictly
+  if (langMatchAll.length > 0 && langSafe.length === 0) {
+    return { voice: undefined, blockedMaleOnly: true };
+  }
+
+  // Prefer verified female voices for the target language first
+  const langChosen =
+    langSafe.find((v) => profile.browserVoiceHints.test(v.name)) ??
+    langSafe.find((v) => isKnownFemaleVoiceName(v.name)) ??
+    langSafe.find((v) => /google|natural|neural/i.test(v.name)) ??
+    langSafe[0];
+
+  if (langChosen) return { voice: langChosen, blockedMaleOnly: false };
+
+  // If no Bengali voice exists on the device at all, prefer a known female Indic/English voice
+  // rather than letting the browser fall back to an unknown OS male default voice.
+  const anyFemale =
+    safeAll.find((v) => isKnownFemaleVoiceName(v.name) && (isBengali ? /bn|hi|in/i.test(v.lang) : /en/i.test(v.lang))) ??
+    safeAll.find((v) => isKnownFemaleVoiceName(v.name));
+
+  if (anyFemale) return { voice: anyFemale, blockedMaleOnly: false };
+
+  // Last resort: refuse to leave voice unset if all available voices are male
+  if (available.length > 0 && safeAll.length === 0) {
+    return { voice: undefined, blockedMaleOnly: true };
+  }
+  return { voice: safeAll[0], blockedMaleOnly: false };
 }
 
 function base64Pcm16ToFloat32(b64: string): Float32Array {
@@ -153,7 +187,11 @@ export function useVoiceEngine() {
 
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const refresh = () => setVoices(window.speechSynthesis.getVoices());
+    // Never expose male voices in dropdowns or pickers
+    const refresh = () => {
+      const onlySafe = window.speechSynthesis.getVoices().filter((v) => !isMaleVoiceName(v.name));
+      setVoices(onlySafe);
+    };
     refresh();
     window.speechSynthesis.addEventListener("voiceschanged", refresh);
     return () => window.speechSynthesis.removeEventListener("voiceschanged", refresh);
@@ -303,17 +341,26 @@ export function useVoiceEngine() {
         const utter = new SpeechSynthesisUtterance(text);
         const isBengali = opts.lang === "BN" || /[\u0980-\u09FF]/.test(text);
         utter.lang = isBengali ? "bn-BD" : "en-US";
-        utter.pitch = Math.min(2, Math.max(0.5, opts.pitch ?? profile.browserPitch));
-        utter.rate = Math.min(1.6, Math.max(0.65, opts.rate ?? profile.browserRate));
+        utter.pitch = clampFemininePitch(opts.pitch, profile.browserPitch);
+        utter.rate = clampNaturalSpeechRate(opts.rate, profile.browserRate);
         utter.volume = volumeRef.current;
 
-        const chosen = pickFemaleVoice(
+        const pick = pickFemaleVoice(
           window.speechSynthesis.getVoices(),
           isBengali,
           opts.characterId,
           opts.voiceName
         );
-        if (chosen) utter.voice = chosen;
+        if (pick.blockedMaleOnly) {
+          setVoiceError(
+            isBengali
+              ? "এই ডিভাইসে শুধু পুরুষ কণ্ঠ পাওয়া গেছে, তাই ভয়েস বন্ধ রাখা হয়েছে। শুধু নারী কণ্ঠের জন্য Online Mode চালু করুন।"
+              : "Only a male system voice was found, so playback was blocked to keep female-only voices."
+          );
+          resolve();
+          return;
+        }
+        if (pick.voice) utter.voice = pick.voice;
 
         let boundaryEnergy = 0.6;
         utter.onboundary = () => {
