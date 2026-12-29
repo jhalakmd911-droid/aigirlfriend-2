@@ -43,6 +43,10 @@ interface Character3DStageProps {
   referenceFallbackPhoto: string;
   characterName: string;
   forcedClip?: string | null;
+  studioZoom?: number;
+  studioRotate?: boolean;
+  studioResetKey?: number;
+  showPedestal?: boolean;
   onModelInspected?: (stats: ModelInspectionStats | null) => void;
   onLoadStateChange?: (state: ModelLoadState) => void;
 }
@@ -160,6 +164,10 @@ export default function Character3DStage({
   referenceFallbackPhoto,
   characterName,
   forcedClip = null,
+  studioZoom = 1,
+  studioRotate = false,
+  studioResetKey = 0,
+  showPedestal = false,
   onModelInspected,
   onLoadStateChange,
 }: Character3DStageProps) {
@@ -169,6 +177,8 @@ export default function Character3DStage({
     zoomIn: () => void;
     zoomOut: () => void;
     reset: () => void;
+    setAutoRotate: (on: boolean) => void;
+    setZoomScale: (scale: number) => void;
   } | null>(null);
 
   const expectedUrl = CHARACTER_MODEL_URLS[characterId];
@@ -428,8 +438,26 @@ export default function Character3DStage({
       zoomIn: () => applyZoom(0.82),
       zoomOut: () => applyZoom(1.22),
       reset: () => {
+        controls.autoRotate = false;
         controls.target.set(0, defaultTargetY, 0);
         camera.position.set(0, defaultTargetY + 0.12, defaultCamDist);
+        controls.update();
+      },
+      setAutoRotate: (on: boolean) => {
+        controls.autoRotate = on;
+        controls.autoRotateSpeed = 2.2;
+      },
+      setZoomScale: (scale: number) => {
+        const clamped = THREE.MathUtils.clamp(scale, 0.7, 1.85);
+        _camDir.subVectors(camera.position, controls.target);
+        if (_camDir.lengthSq() < 0.0001) _camDir.set(0, 0.1, 1);
+        const nextDist = THREE.MathUtils.clamp(
+          defaultCamDist / clamped,
+          controls.minDistance,
+          controls.maxDistance
+        );
+        _camDir.normalize().multiplyScalar(nextDist);
+        camera.position.copy(controls.target).add(_camDir);
         controls.update();
       },
     };
@@ -860,8 +888,27 @@ export default function Character3DStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedAsset, accent]);
 
+  // Sync studio rotation / zoom / reset props into active 3D OrbitControls
+  useEffect(() => {
+    controlsApiRef.current?.setAutoRotate(Boolean(studioRotate));
+  }, [studioRotate]);
+
+  useEffect(() => {
+    controlsApiRef.current?.setZoomScale(studioZoom);
+  }, [studioZoom]);
+
+  useEffect(() => {
+    if (studioResetKey > 0) {
+      controlsApiRef.current?.reset();
+    }
+  }, [studioResetKey]);
+
   const visual = CHARACTER_VISUAL[characterId];
   const isShowing3D = Boolean(resolvedAsset && loadState.status !== "error");
+
+  const portraitTransform = showPedestal
+    ? `scale(${studioZoom.toFixed(2)})`
+    : undefined;
 
   return (
     <div className="ui-bg-stage" style={{ background: visual.bg }}>
@@ -873,8 +920,26 @@ export default function Character3DStage({
         style={{ display: isShowing3D ? "block" : "none" }}
       />
 
-      {/* Fallback full-body reference portrait when GLB file is missing or fails to load */}
-      {!isShowing3D && (
+      {/* Full-bleed edge-to-edge portrait (100vh, object-fit: cover, object-position: center top) when GLB is not present */}
+      {!isShowing3D && showPedestal && (
+        <div
+          ref={stage2dRef}
+          className={`ui-fullbleed-wrap ${isSpeaking ? "is-speaking" : ""} ${
+            studioRotate ? "is-studio-rotate" : ""
+          }`}
+        >
+          <img
+            src={visual.src}
+            alt={`${characterName} full-screen portrait`}
+            className={`ui-fullbleed-portrait pose-${poseId} emotion-${emotionId}`}
+            style={portraitTransform ? { transform: portraitTransform } : undefined}
+            referrerPolicy="no-referrer"
+          />
+          <div className="ui-fullbleed-scrim" />
+        </div>
+      )}
+
+      {!isShowing3D && !showPedestal && (
         <>
           <img
             src={referenceFallbackPhoto}
@@ -897,6 +962,14 @@ export default function Character3DStage({
             }}
           />
         </>
+      )}
+
+      {/* Glowing purple neon floor pedestal ring in Character Studio mode */}
+      {showPedestal && (
+        <div className="st-pedestal-wrap" aria-hidden="true">
+          <div className="st-pedestal-outer" />
+          <div className="st-pedestal-inner" />
+        </div>
       )}
 
       {/* Loading progress badge (only while actively fetching/parsing a GLB) */}

@@ -96,6 +96,20 @@ export function useVoiceEngine() {
   const [handsFreeActive, setHandsFreeActive] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [vadDetected, setVadDetected] = useState(false);
+  const [volume, setVolumeState] = useState(1);
+  const volumeRef = useRef(1);
+
+  const setVolume = useCallback((next: number) => {
+    const clamped = Math.min(1, Math.max(0, next));
+    volumeRef.current = clamped;
+    setVolumeState(clamped);
+    if (audioElRef.current) {
+      audioElRef.current.volume = clamped;
+    }
+    if (liveGainRef.current) {
+      liveGainRef.current.gain.value = clamped;
+    }
+  }, []);
 
   // Live amplitude ref read directly by Character3DStage at 60fps (no React re-render overhead)
   const audioLevelRef = useRef(0);
@@ -107,6 +121,7 @@ export function useVoiceEngine() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const liveAudioCtxRef = useRef<AudioContext | null>(null);
   const liveAnalyserRef = useRef<AnalyserNode | null>(null);
+  const liveGainRef = useRef<GainNode | null>(null);
   const liveSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const liveNextTimeRef = useRef(0);
   const ttsPulseTimerRef = useRef<number | null>(null);
@@ -172,11 +187,15 @@ export function useVoiceEngine() {
       if (!liveAudioCtxRef.current || liveAudioCtxRef.current.state === "closed") {
         const ctx = new AudioContext({ sampleRate: 24000 });
         const analyser = ctx.createAnalyser();
+        const gain = ctx.createGain();
+        gain.gain.value = volumeRef.current;
         analyser.fftSize = 256;
         analyser.smoothingTimeConstant = 0.65;
-        analyser.connect(ctx.destination);
+        analyser.connect(gain);
+        gain.connect(ctx.destination);
         liveAudioCtxRef.current = ctx;
         liveAnalyserRef.current = analyser;
+        liveGainRef.current = gain;
       }
       if (liveAudioCtxRef.current.state === "suspended") {
         void liveAudioCtxRef.current.resume().catch(() => {});
@@ -286,6 +305,7 @@ export function useVoiceEngine() {
         utter.lang = isBengali ? "bn-BD" : "en-US";
         utter.pitch = Math.min(2, Math.max(0.5, opts.pitch ?? profile.browserPitch));
         utter.rate = Math.min(1.6, Math.max(0.65, opts.rate ?? profile.browserRate));
+        utter.volume = volumeRef.current;
 
         const chosen = pickFemaleVoice(
           window.speechSynthesis.getVoices(),
@@ -372,6 +392,7 @@ export function useVoiceEngine() {
             const url = URL.createObjectURL(blob);
             const audio = new Audio(url);
             audio.crossOrigin = "anonymous";
+            audio.volume = volumeRef.current;
             audioElRef.current = audio;
 
             // Attach RMS analyser for authentic audio-synced 3D lip sync
@@ -885,6 +906,8 @@ export function useVoiceEngine() {
     handsFreeActive,
     micLevel,
     vadDetected,
+    volume,
+    setVolume,
     audioLevelRef,
     speak,
     enqueueSpeech,

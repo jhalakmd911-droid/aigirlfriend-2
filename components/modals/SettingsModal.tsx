@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
   Database,
   Download,
@@ -76,6 +78,17 @@ export default function SettingsModal({
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [permState, setPermState] = useState<Record<string, string>>({});
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [copiedEnv, setCopiedEnv] = useState<string | null>(null);
+
+  const copyEnvName = async (envName: string) => {
+    try {
+      await navigator.clipboard.writeText(envName);
+      setCopiedEnv(envName);
+      setTimeout(() => setCopiedEnv((cur) => (cur === envName ? null : cur)), 1600);
+    } catch {
+      // clipboard blocked
+    }
+  };
 
   const loadStatuses = async () => {
     setLoadingStatus(true);
@@ -177,10 +190,12 @@ export default function SettingsModal({
     }
   };
 
+  const configuredCount = PROVIDERS.filter((p) => statuses[p.id]?.configured).length;
+
   const tabs: { id: SettingsTab; label: string; icon: typeof Cpu }[] = [
-    { id: "providers", label: "AI APIs (10)", icon: Cpu },
+    { id: "providers", label: `API Manager (${PROVIDERS.length})`, icon: Cpu },
     { id: "voice", label: "Voice Engine", icon: Mic },
-    { id: "characters", label: "Characters", icon: Users },
+    { id: "characters", label: "Characters (5)", icon: Users },
     { id: "memory", label: "Backup", icon: Database },
     { id: "install", label: "Install App", icon: Smartphone },
     { id: "permissions", label: "Permissions", icon: ShieldCheck },
@@ -224,17 +239,23 @@ export default function SettingsModal({
           {tab === "providers" && (
             <div className="ui-settings-section">
               <div className="ui-info-banner">
-                <strong>Safe Server Configuration:</strong> Secret API keys are kept strictly on the
-                server via <code>Settings &gt; Secrets</code> environment variables (listed in{" "}
-                <code>.env.example</code>) — never stored inside the browser.
-                <button
-                  type="button"
-                  className="ui-chip-btn"
-                  onClick={() => void loadStatuses()}
-                  disabled={loadingStatus}
-                >
-                  <RefreshCw size={12} /> Refresh Status
-                </button>
+                <strong>নিরাপদ API Management (Server-side Secrets):</strong> সব গোপন API key
+                সার্ভারের <code>Settings &gt; Secrets</code> এ সেভ করা হয় (নামগুলো{" "}
+                <code>.env.example</code> এ আছে)—ব্রাউজার বা কোডের ভেতরে কখনো রাখা হয় না। সেভ করার
+                পর নিচে <strong>Refresh Status</strong> ও <strong>Test</strong> চাপলেই কাজ করবে।
+                <div className="ui-api-summary-row">
+                  <span className="ui-api-count-badge">
+                    {configuredCount} / {PROVIDERS.length} Configured
+                  </span>
+                  <button
+                    type="button"
+                    className="ui-chip-btn"
+                    onClick={() => void loadStatuses()}
+                    disabled={loadingStatus}
+                  >
+                    <RefreshCw size={12} className={loadingStatus ? "ui-spin" : ""} /> Refresh Status
+                  </button>
+                </div>
               </div>
 
               <h4 className="ui-subhead">Per-Character AI Routing</h4>
@@ -277,23 +298,49 @@ export default function SettingsModal({
                 })}
               </div>
 
-              <h4 className="ui-subhead">All 10 Supported Providers</h4>
+              <h4 className="ui-subhead">All {PROVIDERS.length} Supported AI & Voice Providers</h4>
               <div className="ui-provider-list">
                 {PROVIDERS.map((p) => {
                   const st = statuses[p.id];
                   const tr = testResults[p.id];
+                  const envHint =
+                    p.id === "azure"
+                      ? "AZURE_SPEECH_KEY + AZURE_SPEECH_REGION"
+                      : p.id === "custom"
+                      ? "CUSTOM_AI_BASE_URL + CUSTOM_AI_API_KEY"
+                      : p.envVar;
                   return (
                     <div key={p.id} className="ui-provider-card">
                       <div>
                         <div className="ui-provider-title">
                           <strong>{p.name}</strong>
+                          <span className="ui-cat-tag">
+                            {p.category === "voice" ? "VOICE" : "AI"}
+                          </span>
                           <span className={`ui-status-tag ${st?.configured ? "is-on" : ""}`}>
                             {st?.configured ? "Configured" : "Not set"}
                           </span>
                         </div>
-                        <p className="ui-muted-note">
-                          {p.description} • Env: <code>{p.envVar}</code>
-                        </p>
+                        <p className="ui-muted-note">{p.description}</p>
+                        <div className="ui-env-copy-row">
+                          <code>{envHint}</code>
+                          <button
+                            type="button"
+                            className="ui-env-copy-btn"
+                            onClick={() => void copyEnvName(p.envVar)}
+                            title={`Copy ${p.envVar}`}
+                          >
+                            {copiedEnv === p.envVar ? (
+                              <>
+                                <Check size={10} /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={10} /> Copy Key Name
+                              </>
+                            )}
+                          </button>
+                        </div>
                         {tr && (
                           <p className={`ui-test-msg ${tr.ok ? "is-ok" : "is-err"}`}>
                             {tr.ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />} {tr.msg}
@@ -523,7 +570,8 @@ export default function SettingsModal({
                 </div>
               </div>
               <p className="ui-muted-note">
-                AI Girlfriend • Super AI Companion v2.0 — 4 Independent Characters (Lily, Emma, Jan, Maya).
+                AI Girlfriend • Super AI Companion v2.0 — 5 Independent Characters (Lily, Emma, Jan,
+                Jin, Maya).
               </p>
             </div>
           )}

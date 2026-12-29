@@ -67,6 +67,9 @@ import Character3DStage, {
   type ModelLoadState,
 } from "@/components/Character3DStage";
 import { CHARACTER_MODEL_URLS } from "@/lib/characterModels";
+import CharacterStudioView from "@/components/CharacterStudioView";
+import ExploreGridView from "@/components/ExploreGridView";
+import VideoCallOverlay from "@/components/modals/VideoCallOverlay";
 import {
   deleteCharacterModel,
   listStoredModelMeta,
@@ -155,6 +158,12 @@ export default function HomePage() {
     message: null,
   });
   const [forcedClip, setForcedClip] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"explore" | "studio">("explore");
+  const [videoCallOpen, setVideoCallOpen] = useState(false);
+  const [latestReplyMap, setLatestReplyMap] = useState<Partial<Record<CharacterId, string>>>({});
+  const [studioZoom, setStudioZoom] = useState(1);
+  const [studioRotate, setStudioRotate] = useState(false);
+  const [studioResetKey, setStudioResetKey] = useState(0);
 
   const [showSettingsPopup, setShowSettingsPopup] = useState(true);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -213,12 +222,19 @@ export default function HomePage() {
   }, [selectedId]);
 
   const handleSelectCharacter = useCallback(
-    (nextId: CharacterId) => {
-      if (nextId === selectedId) return;
-      voice.stopSpeaking();
-      setForcedClip(null);
-      setModelStats(null);
-      setSelectedId(nextId);
+    (nextId: CharacterId, openStudio = false) => {
+      if (nextId !== selectedId) {
+        voice.stopSpeaking();
+        setForcedClip(null);
+        setModelStats(null);
+        setStudioZoom(1);
+        setStudioRotate(false);
+        setSelectedId(nextId);
+      }
+      if (openStudio) {
+        setShowDropdown(false);
+        setViewMode("studio");
+      }
     },
     [selectedId, voice]
   );
@@ -457,23 +473,90 @@ export default function HomePage() {
         modelLoadState.status === "ready" ? "has-3d-model" : ""
       }`}
     >
-      {/* Independent Single-Character 3D GLB/GLTF Stage (or supplied full-body reference preview) */}
-      <Character3DStage
-        characterId={selectedId}
-        accent={activeChar.accent}
-        poseId={activeSettings.poseId}
-        emotionId={activeSettings.emotionId}
-        isSpeaking={voice.isSpeaking}
-        audioLevelRef={voice.audioLevelRef}
-        modelRecord={activeModelRecord}
-        referenceFallbackPhoto={activeChar.photo}
-        characterName={activeChar.name}
-        forcedClip={forcedClip}
-        onModelInspected={setModelStats}
-        onLoadStateChange={setModelLoadState}
-      />
+      {/* Render 3D / Full-Bleed Portrait Stage behind Studio view */}
+      {viewMode === "studio" && (
+        <Character3DStage
+          characterId={selectedId}
+          accent={activeChar.accent}
+          poseId={activeSettings.poseId}
+          emotionId={activeSettings.emotionId}
+          isSpeaking={voice.isSpeaking}
+          audioLevelRef={voice.audioLevelRef}
+          modelRecord={activeModelRecord}
+          referenceFallbackPhoto={activeChar.photo}
+          characterName={activeChar.name}
+          forcedClip={forcedClip}
+          studioZoom={studioZoom}
+          studioRotate={studioRotate}
+          studioResetKey={studioResetKey}
+          showPedestal={true}
+          onModelInspected={setModelStats}
+          onLoadStateChange={setModelLoadState}
+        />
+      )}
 
-      {/* Main single-page UI shell */}
+      {/* VIEW 1: Home / Explore 2-Column 9:16 Portrait Grid (#0a0a0f) */}
+      {viewMode === "explore" ? (
+        <ExploreGridView
+          selectedId={selectedId}
+          allSettings={charSettings}
+          onSelectCharacter={(id) => handleSelectCharacter(id, true)}
+          onQuickChat={(id) => {
+            handleSelectCharacter(id, true);
+            setActiveModal("chat");
+          }}
+          onQuickCall={(id) => {
+            handleSelectCharacter(id, true);
+            setVideoCallOpen(true);
+          }}
+          onOpenSettings={() => openFullSettings("providers")}
+          onOpenJoinFree={() => {
+            handleSelectCharacter(selectedId, true);
+            flashToast("Welcome! Free access ready.");
+          }}
+        />
+      ) : (
+        /* VIEW 2: Full-Screen Character Profile & Studio View */
+        <CharacterStudioView
+          character={activeChar}
+          settings={activeSettings}
+          isSpeaking={voice.isSpeaking}
+          volume={voice.volume}
+          latestReply={latestReplyMap[selectedId] ?? null}
+          studioZoom={studioZoom}
+          studioRotate={studioRotate}
+          onSelectCharacter={(id) => handleSelectCharacter(id, true)}
+          onVolumeChange={voice.setVolume}
+          onUpdateSettings={(patch) => {
+            if (patch.poseId) setForcedClip(null);
+            updateCharSettings(selectedId, patch);
+          }}
+          onToggleRotate={() => setStudioRotate((r) => !r)}
+          onToggleZoom={() => setStudioZoom((z) => (z > 1.08 ? 1 : 1.24))}
+          onResetStage={() => {
+            setStudioZoom(1);
+            setStudioRotate(false);
+            setStudioResetKey((k) => k + 1);
+            updateCharSettings(selectedId, { poseId: "wave", emotionId: "smile" });
+            flashToast("Stage reset");
+          }}
+          onSpeakText={(text) => speakForChar(selectedId, text)}
+          onStopSpeak={voice.stopSpeaking}
+          onOpenModal={(m) => setActiveModal(m)}
+          onOpenVideoCall={() => setVideoCallOpen(true)}
+          onOpenSettings={() => openFullSettings("providers")}
+          onOpenProfile={() => setActiveModal("profile")}
+          onGoHome={() => {
+            voice.stopSpeaking();
+            setStudioRotate(false);
+            setStudioZoom(1);
+            setViewMode("explore");
+          }}
+        />
+      )}
+
+      {/* Hidden legacy classic branch removed cleanly to keep single unified Explore <-> Studio architecture */}
+      {false && (
       <div className="ui-shell">
         {/* TOP HEADER */}
         <header className="ui-topbar">
@@ -572,7 +655,7 @@ export default function HomePage() {
                     type="button"
                     className={`ui-dropdown-item ${char.id === selectedId ? "active" : ""}`}
                     onClick={() => {
-                      handleSelectCharacter(char.id);
+                      handleSelectCharacter(char.id, true);
                       setShowDropdown(false);
                     }}
                   >
@@ -638,18 +721,8 @@ export default function HomePage() {
                 <button
                   key={char.id}
                   type="button"
-                  onClick={() => {
-                    if (char.id === selectedId) {
-                      setActiveModal("profile");
-                    } else {
-                      handleSelectCharacter(char.id);
-                    }
-                  }}
-                  title={
-                    char.id === selectedId
-                      ? `Tap again to open ${char.name}'s Profile`
-                      : `Switch to ${char.name}`
-                  }
+                  onClick={() => handleSelectCharacter(char.id, true)}
+                  title={`Open ${char.name} Studio`}
                   className={`ui-char-card ${char.id === selectedId ? "active" : ""}`}
                   style={
                     {
@@ -868,6 +941,7 @@ export default function HomePage() {
           </button>
         </footer>
       </div>
+      )}
 
       {/* Offline network banner */}
       {!pwa.isOnlineNet && (
@@ -907,7 +981,13 @@ export default function HomePage() {
           onEnqueueSpeak={voice.enqueueSpeech}
           onGeminiLiveTurn={voice.speakWithGeminiLive}
           onStopSpeak={voice.stopSpeaking}
-          onMessagesChange={(next) => updateMessages(selectedId, next)}
+          onMessagesChange={(next) => {
+            updateMessages(selectedId, next);
+            const last = next[next.length - 1];
+            if (last && last.role === "assistant" && last.content.trim()) {
+              setLatestReplyMap((prev) => ({ ...prev, [selectedId]: last.content.trim() }));
+            }
+          }}
           onAddMemory={(text, tag) => addMemory(selectedId, text, tag)}
           onToggleOnline={(online) =>
             updateCharSettings(selectedId, { mode: online ? "online" : "offline" })
@@ -916,6 +996,43 @@ export default function HomePage() {
           onClose={() => {
             voice.stopListening();
             setActiveModal(null);
+          }}
+        />
+      )}
+
+      {videoCallOpen && (
+        <VideoCallOverlay
+          character={activeChar}
+          settings={activeSettings}
+          messages={activeMessages}
+          memories={activeMemories}
+          isSpeaking={voice.isSpeaking}
+          isListening={voice.isListening}
+          transcript={voice.transcript}
+          micLevel={voice.micLevel}
+          muted={voice.muted}
+          voiceError={voice.voiceError}
+          audioLevelRef={voice.audioLevelRef}
+          onToggleMute={() => voice.setMuted((m) => !m)}
+          onToggleLang={() =>
+            updateCharSettings(selectedId, {
+              language: activeSettings.language === "BN" ? "EN" : "BN",
+            })
+          }
+          onStartListen={(cb, continuous) =>
+            voice.startListening(activeSettings.language, cb, { continuous })
+          }
+          onStopListen={voice.stopListening}
+          onSpeak={(text) => speakForChar(selectedId, text)}
+          onStopSpeak={voice.stopSpeaking}
+          onMessagesChange={(next) => updateMessages(selectedId, next)}
+          onLatestReply={(text) =>
+            setLatestReplyMap((prev) => ({ ...prev, [selectedId]: text }))
+          }
+          onClose={() => {
+            voice.stopListening();
+            voice.stopSpeaking();
+            setVideoCallOpen(false);
           }}
         />
       )}
