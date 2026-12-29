@@ -107,7 +107,7 @@ export async function POST(req: Request) {
                 annotations: [
                   {
                     type: "speech_metadata",
-                    style: `${profile.geminiStyle} CRITICAL: FEMALE VOICE ONLY. Never produce a male or deep masculine voice. Emotion: ${emotionStyle}. Warm, smiling, natural human delivery for ${char.name}.`,
+                    style: `${profile.geminiStyle} CRITICAL: NATURAL FEMALE VOICE ONLY. Never produce a male or deep masculine voice. Emotion: ${emotionStyle}. Warm close-mic headphone clarity with soft pauses, gentle breathy smile, and natural human phrasing for ${char.name}.`,
                   },
                 ],
               },

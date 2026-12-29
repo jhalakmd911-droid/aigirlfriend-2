@@ -62,8 +62,8 @@ export async function POST(req: Request) {
     const provider: AIProviderId = body.provider || "gemini";
     const wantStream = Boolean(body.stream);
     const voiceHint = body.voiceMode
-      ? "VOICE CALL MODE: Reply in 1-3 short, warm, intimate, natural spoken sentences with gentle pacing (0.9x-1.0x), NO markdown bullets, NO asterisks, NO robotic filler—so it sounds completely human in a soft natural female voice."
-      : "STYLE: Keep replies short, natural, and heartfelt—avoid robotic lists or long lectures unless the user explicitly asks for detailed help or accounting steps.";
+      ? "VOICE & HEADPHONE MODE: Reply in 1-3 short, intimate, natural spoken sentences with gentle pauses ('...') and warm pacing (0.9x-1.0x), NO markdown bullets, NO asterisks, NO robotic filler—so it sounds softly magnetic and completely human in a natural female voice."
+      : "STYLE & VARIETY: Keep replies short, lively, emotionally nuanced, and heartfelt. NEVER repeat your previous opening phrase or sentence structure. Pick up on mood, humor, sarcasm, and subtle hints, ask intriguing or caring questions naturally, and avoid robotic lists unless the user asks for step-by-step help or accounting details.";
 
     const history: IncomingMessage[] = Array.isArray(body.history)
       ? body.history
@@ -80,14 +80,16 @@ export async function POST(req: Request) {
       : 0;
     const delayedReplyHint =
       gapMins >= 25
-        ? `Delayed reply context: The user came back after about ${gapMins >= 60 ? `${Math.round(gapMins / 60)} hour(s)` : `${gapMins} minutes`}. Start with a brief, light, cute romantic pout (হালকা অভিমান) in your own personality, then warmly forgive/forget it right away.`
+        ? `Delayed reply context: The user came back after about ${gapMins >= 60 ? `${Math.round(gapMins / 60)} hour(s)` : `${gapMins} minutes`}. Start with a brief, cute, teasing romantic pout (হালকা অভিমান) in your own personality, then warmly forgive and draw them close.`
         : "";
 
     const langLine =
       body.language === "BN"
-        ? "Preferred language: Warm, natural, simple everyday Bengali (বাংলা), unless the user writes purely in English."
-        : "Preferred language: Warm, natural, everyday English, unless the user writes in Bengali.";
+        ? "Preferred language: Warm, natural, charming everyday Bengali (বাংলা), unless the user writes purely in English."
+        : "Preferred language: Warm, natural, charming everyday English, unless the user writes in Bengali.";
     const emotionLine = body.emotion ? `Current mood/emotion expression: ${body.emotion}.` : "";
+    const intelligenceLine =
+      "ADULT ROMANTIC INTELLIGENCE: Read between the lines, mirror the user's energy respectfully, introduce fresh angles or playful teasing naturally, keep flirting tasteful and consensual (never sexually explicit), and always honor pauses and boundaries.";
     const memoryBlock =
       memories.length > 0
         ? `\nPersonal memories ONLY for ${char.name} (name, routine, likes/dislikes, past stories — weave naturally when relevant, never recite like a database):\n${memories.map((m) => `- ${m}`).join("\n")}`
@@ -98,6 +100,7 @@ export async function POST(req: Request) {
       langLine,
       emotionLine,
       voiceHint,
+      intelligenceLine,
       delayedReplyHint,
       memoryBlock,
     ]
