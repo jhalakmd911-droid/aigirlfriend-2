@@ -930,6 +930,13 @@ export default function Character3DStage({
         >
           <img
             src={visual.src}
+            alt=""
+            aria-hidden="true"
+            className="ui-fullbleed-ambient"
+            referrerPolicy="no-referrer"
+          />
+          <img
+            src={visual.src}
             alt={`${characterName} full-screen portrait`}
             className={`ui-fullbleed-portrait pose-${poseId} emotion-${emotionId}`}
             style={portraitTransform ? { transform: portraitTransform } : undefined}

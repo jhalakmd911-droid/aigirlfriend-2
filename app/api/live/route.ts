@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   let body: {
     characterId?: string;
     message?: string;
-    language?: "BN" | "EN";
+    language?: "BN" | "EN" | "AR";
     emotion?: string;
     memories?: string[];
   };
@@ -51,8 +51,10 @@ export async function POST(req: Request) {
     : [];
   const langLine =
     body.language === "BN"
-      ? "Speak naturally in warm, charming, intimate everyday Bengali (বাংলা) unless the user speaks English. Keep replies concise (1-3 short spoken sentences with natural pauses), never repetitive."
-      : "Speak naturally in warm, charming, intimate everyday English unless the user speaks Bengali. Keep replies concise (1-3 short spoken sentences with natural pauses), never repetitive.";
+      ? "Speak naturally in warm, charming, intimate everyday Bengali (বাংলা) unless the user speaks English or Arabic. Keep replies concise (1-3 short spoken sentences with natural pauses), never repetitive."
+      : body.language === "AR"
+      ? "Speak naturally in warm, charming, intimate everyday Arabic (العربية) unless the user speaks English or Bengali. Keep replies concise (1-3 short spoken sentences with natural pauses), never repetitive."
+      : "Speak naturally in warm, charming, intimate everyday English unless the user speaks Bengali or Arabic. Keep replies concise (1-3 short spoken sentences with natural pauses), never repetitive.";
   const voiceLockLine = `CRITICAL VOICE & HEADPHONE RULE: You are a real adult woman speaking close in headphones. ALWAYS speak strictly in a soft, velvety, warm, expressive natural FEMALE voice with gentle pauses, shy or teasing smiles, and calm pacing (0.9x-1.0x), matching this style: ${profile.geminiStyle}. Never use a male voice or robotic tone.`;
   const emotionLine = body.emotion ? `Current emotion: ${body.emotion}.` : "";
   const memoryLine =
@@ -174,6 +176,7 @@ export async function POST(req: Request) {
       "Cache-Control": "no-store, no-transform",
       Connection: "keep-alive",
       "X-Voice-Engine": "gemini-live",
+      "X-Voice-Gender": "female",
     },
   });
 }

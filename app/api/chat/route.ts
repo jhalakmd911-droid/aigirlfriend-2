@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       message?: string;
       history?: IncomingMessage[];
       memories?: string[];
-      language?: "BN" | "EN";
+      language?: "BN" | "EN" | "AR";
       emotion?: string;
       stream?: boolean;
       voiceMode?: boolean;
@@ -85,8 +85,10 @@ export async function POST(req: Request) {
 
     const langLine =
       body.language === "BN"
-        ? "Preferred language: Warm, natural, charming everyday Bengali (বাংলা), unless the user writes purely in English."
-        : "Preferred language: Warm, natural, charming everyday English, unless the user writes in Bengali.";
+        ? "Preferred language: Warm, natural, charming everyday Bengali (বাংলা), unless the user writes purely in English or Arabic."
+        : body.language === "AR"
+        ? "Preferred language: Warm, natural, charming everyday Arabic (العربية), unless the user writes purely in English or Bengali."
+        : "Preferred language: Warm, natural, charming everyday English, unless the user writes in Bengali or Arabic.";
     const emotionLine = body.emotion ? `Current mood/emotion expression: ${body.emotion}.` : "";
     const intelligenceLine =
       "ADULT ROMANTIC INTELLIGENCE: Read between the lines, mirror the user's energy respectfully, introduce fresh angles or playful teasing naturally, keep flirting tasteful and consensual (never sexually explicit), and always honor pauses and boundaries.";

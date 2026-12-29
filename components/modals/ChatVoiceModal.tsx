@@ -20,10 +20,12 @@ import {
   X,
 } from "lucide-react";
 import type {
+  AppLanguage,
   CharacterConfig,
   CharacterRuntimeSettings,
   ChatMessage,
   MemoryItem,
+  SttEngineKind,
   VoiceEngineKind,
   VoiceInteractionMode,
 } from "@/lib/types";
@@ -43,6 +45,9 @@ interface ChatVoiceModalProps {
   voiceError: string | null;
   muted: boolean;
   activeEngine: VoiceEngineKind;
+  sttEngine?: SttEngineKind;
+  isTranscribing?: boolean;
+  whisperConfigured?: boolean;
   interactionMode: VoiceInteractionMode;
   handsFreeActive: boolean;
   micLevel: number;
@@ -56,7 +61,7 @@ interface ChatVoiceModalProps {
   onGeminiLiveTurn: (params: {
     characterId: CharacterConfig["id"];
     message: string;
-    lang: "BN" | "EN";
+    lang: AppLanguage;
     emotion: string;
     memories: string[];
     onTranscript?: (delta: string) => void;
@@ -70,10 +75,11 @@ interface ChatVoiceModalProps {
 }
 
 const ENGINE_LABELS: Record<VoiceEngineKind, { bn: string; en: string; online: boolean }> = {
-  "azure-neural": { bn: "Azure Neural TTS", en: "Azure Neural TTS", online: true },
-  "gemini-live": { bn: "Gemini 4 Live", en: "Gemini 4 Live", online: true },
-  "gemini-tts": { bn: "Gemini 3.8 TTS", en: "Gemini 3.8 TTS", online: true },
-  elevenlabs: { bn: "ElevenLabs Voice", en: "ElevenLabs Voice", online: true },
+  "edge-tts": { bn: "Edge TTS (নারী)", en: "Edge TTS (Female)", online: true },
+  "azure-neural": { bn: "Edge TTS (নারী)", en: "Edge TTS (Female)", online: true },
+  "gemini-live": { bn: "Gemini Live", en: "Gemini Live", online: true },
+  "gemini-tts": { bn: "Edge TTS (নারী)", en: "Edge TTS (Female)", online: true },
+  elevenlabs: { bn: "Edge TTS (নারী)", en: "Edge TTS (Female)", online: true },
   "browser-offline": { bn: "অফলাইন নারী ভয়েস", en: "Offline Female TTS", online: false },
   idle: { bn: "প্রস্তুত", en: "Ready", online: false },
 };
@@ -98,6 +104,9 @@ export default function ChatVoiceModal({
   voiceError,
   muted,
   activeEngine,
+  sttEngine,
+  isTranscribing,
+  whisperConfigured,
   interactionMode,
   handsFreeActive,
   micLevel,
@@ -474,12 +483,16 @@ export default function ChatVoiceModal({
             {effectiveOnline && (
               <button
                 type="button"
-                className={`ui-chip-btn ${useGeminiLive ? "is-green" : ""}`}
+                className={`ui-chip-btn ${!useGeminiLive ? "is-green" : ""}`}
                 onClick={() => setUseGeminiLive((v) => !v)}
-                title="Toggle Gemini 4 Live native audio streaming"
+                title="Switch between Gemini + Edge TTS (recommended) and Gemini Live"
               >
                 <Radio size={12} />
-                <span>{useGeminiLive ? "Gemini Live ON" : "Stream + Azure"}</span>
+                <span>
+                  {useGeminiLive
+                    ? "Live Mode ON"
+                    : `Edge TTS • ${sttEngine === "whisper" || whisperConfigured ? "Whisper" : "Mic"}`}
+                </span>
               </button>
             )}
 
@@ -517,12 +530,22 @@ export default function ChatVoiceModal({
                   : handsFreeActive
                   ? "Hands-Free listening..."
                   : "Listening..."
+                : isTranscribing
+                ? settings.language === "BN"
+                  ? "Whisper কথা লিখছে..."
+                  : settings.language === "AR"
+                  ? "جارٍ تحويل الصوت..."
+                  : "Transcribing with Whisper..."
                 : sending
                 ? settings.language === "BN"
                   ? "উত্তর তৈরি হচ্ছে..."
+                  : settings.language === "AR"
+                  ? "جارٍ إعداد الرد..."
                   : "Replying..."
                 : settings.language === "BN"
                 ? "কথা বলতে মাইক চাপো"
+                : settings.language === "AR"
+                ? "اضغط على الميكروفون للتحدث"
                 : "Tap mic to start conversation"}
             </p>
 

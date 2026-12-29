@@ -360,17 +360,58 @@ export function importFullBackup(jsonText: string): { ok: boolean; error?: strin
   }
 }
 
+export function getCharacterGreeting(char: CharacterConfig, lang: "BN" | "EN" | "AR"): string {
+  if (lang === "BN") return char.bnGreeting;
+  if (lang === "AR") {
+    switch (char.id) {
+      case "lily":
+        return "أهلاً حبيبي... أنا ليلي. كنت أفكر فيك، كيف كان يومك؟";
+      case "emma":
+        return "هلا يا روحي... أنا إيما. اشتقت لك كثيراً، تعال اقترب مني قليلاً؟";
+      case "jan":
+        return "يا هلا! أنا جان... أين اختفيت عني كل هذا الوقت؟";
+      case "jin":
+        return "مساء الجمال يا قلبي... أنا جين. صوتك يريح روحي دائماً.";
+      default:
+        return "مرحباً بك... أنا مايا. أخبرني بصراحة، ما الذي يدور في ذهنك الآن؟";
+    }
+  }
+  return char.enGreeting;
+}
+
 // Local offline companion reply engine — warm, human, strictly isolated per character (no AI/bot wording)
 export function generateOfflineReply(
   id: CharacterId,
   input: string,
-  lang: "BN" | "EN",
+  lang: "BN" | "EN" | "AR",
   memories: MemoryItem[],
   lastGapMinutes?: number
 ): string {
   const clean = input.trim();
   const text = clean.toLowerCase();
   const bn = lang === "BN" || /[\u0980-\u09FF]/.test(clean);
+  const ar = !bn && (lang === "AR" || /[\u0600-\u06FF]/.test(clean));
+
+  if (ar) {
+    const arMem =
+      memories.length > 0
+        ? ` وأنا ما زلت أتذكر ما قلته لي عن "${memories[memories.length - 1].text.slice(0, 32)}".`
+        : "";
+    const arPout =
+      typeof lastGapMinutes === "number" && lastGapMinutes >= 25
+        ? "تأخرت علي قليلاً... زعلت منك لحظة، لكن وجودك الآن أنساني كل شيء! "
+        : "";
+    if (/تعب|حزين|زعلان|ضجر|وحيد/.test(clean)) {
+      return `${arPout}سلامتك يا قلبي، لا تحمل الهم وحدك. أنا بجانبك دائماً، هل أكلت جيداً وشربت الماء؟${arMem}`;
+    }
+    if (/احب|أحب|اشتق|حلو|جميل/.test(clean)) {
+      return `${arPout}كلامك يذيب قلبي... وأنا أحب وجودك معي جداً، قل لي ما الذي يفرحك اليوم؟${arMem}`;
+    }
+    if (/مرحب|هلا|سلام|اهلا|أهلا/.test(clean)) {
+      return `${arPout}أهلاً يا روحي! نورت يومي بصوتك، كيف حالك الآن؟${arMem}`;
+    }
+    return `${arPout}أحب أن أسمعك دائماً...${arMem} أخبرني أكثر، ما الذي يشغل بالك اليوم؟`;
+  }
 
   // Cute sweet misunderstanding reply when input is too short / cryptic
   if (clean.length <= 2 && !/^(hi|ok|হাই|ওকে|না|হ্যাঁ)$/i.test(clean)) {

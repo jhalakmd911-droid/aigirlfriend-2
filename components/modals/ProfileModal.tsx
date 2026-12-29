@@ -3,7 +3,7 @@
 import { Box, Calculator, MessageSquareText, RotateCcw, Trash2, Upload, Volume2, X } from "lucide-react";
 import { getCharacterFaceStyle } from "@/lib/characters";
 import { CHAT_PROVIDERS, getProviderMeta } from "@/lib/providers";
-import type { CharacterConfig, CharacterRuntimeSettings } from "@/lib/types";
+import type { AppLanguage, CharacterConfig, CharacterRuntimeSettings } from "@/lib/types";
 import type { StoredModelMeta } from "@/lib/modelStore";
 import type { ModelInspectionStats, ModelLoadState } from "@/components/Character3DStage";
 import { CHARACTER_MODEL_URLS } from "@/lib/characterModels";
@@ -152,10 +152,11 @@ export default function ProfileModal({
               <select
                 className="ui-field"
                 value={settings.language}
-                onChange={(e) => onUpdateSettings({ language: e.target.value as "BN" | "EN" })}
+                onChange={(e) => onUpdateSettings({ language: e.target.value as AppLanguage })}
               >
                 <option value="BN">বাংলা (BN)</option>
                 <option value="EN">English (EN)</option>
+                <option value="AR">العربية (AR)</option>
               </select>
             </label>
 

@@ -14,6 +14,7 @@ export type AIProviderId =
   | "custom";
 
 export type VoiceEngineKind =
+  | "edge-tts"
   | "azure-neural"
   | "gemini-live"
   | "gemini-tts"
@@ -21,7 +22,11 @@ export type VoiceEngineKind =
   | "browser-offline"
   | "idle";
 
+export type SttEngineKind = "whisper" | "browser-fallback" | "idle";
+
 export type VoiceInteractionMode = "hands-free" | "push-to-talk";
+
+export type AppLanguage = "BN" | "EN" | "AR";
 
 export type ActiveModal =
   | null
@@ -74,7 +79,7 @@ export interface CharacterRuntimeSettings {
   voicePitch: number;
   voiceRate: number;
   voiceName: string;
-  language: "BN" | "EN";
+  language: AppLanguage;
   emotionId: string;
   poseId: string;
   customNote: string;

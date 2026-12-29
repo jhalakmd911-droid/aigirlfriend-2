@@ -42,6 +42,7 @@ import {
   defaultCharacterSettings,
   getCharacter,
   getCharacterFaceStyle,
+  getCharacterGreeting,
   loadCharSettings,
   loadLedger,
   loadMemories,
@@ -51,6 +52,7 @@ import {
   saveMemories,
   saveMessages,
 } from "@/lib/characters";
+import { cycleAppLanguage } from "@/lib/voices";
 import type {
   ActiveModal,
   CharacterId,
@@ -68,7 +70,6 @@ import Character3DStage, {
 } from "@/components/Character3DStage";
 import { CHARACTER_MODEL_URLS } from "@/lib/characterModels";
 import CharacterStudioView from "@/components/CharacterStudioView";
-import ExploreGridView from "@/components/ExploreGridView";
 import VideoCallOverlay from "@/components/modals/VideoCallOverlay";
 import {
   deleteCharacterModel,
@@ -133,7 +134,7 @@ function initialMemoriesMap(): Record<CharacterId, MemoryItem[]> {
 }
 
 export default function HomePage() {
-  const [selectedId, setSelectedId] = useState<CharacterId>("maya");
+  const [selectedId, setSelectedId] = useState<CharacterId>("emma");
   const [charSettings, setCharSettings] =
     useState<Record<CharacterId, CharacterRuntimeSettings>>(initialSettingsMap);
   const [messagesMap, setMessagesMap] =
@@ -154,11 +155,10 @@ export default function HomePage() {
   const [modelLoadState, setModelLoadState] = useState<ModelLoadState>({
     status: "checking",
     progress: 0,
-    url: CHARACTER_MODEL_URLS.maya,
+    url: CHARACTER_MODEL_URLS.emma,
     message: null,
   });
   const [forcedClip, setForcedClip] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"explore" | "studio">("explore");
   const [videoCallOpen, setVideoCallOpen] = useState(false);
   const [latestReplyMap, setLatestReplyMap] = useState<Partial<Record<CharacterId, string>>>({});
   const [studioZoom, setStudioZoom] = useState(1);
@@ -168,7 +168,7 @@ export default function HomePage() {
   const [showSettingsPopup, setShowSettingsPopup] = useState(true);
   const [showDropdown, setShowDropdown] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("providers");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("voice");
   const [roseTheme, setRoseTheme] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -222,7 +222,7 @@ export default function HomePage() {
   }, [selectedId]);
 
   const handleSelectCharacter = useCallback(
-    (nextId: CharacterId, openStudio = false) => {
+    (nextId: CharacterId) => {
       if (nextId !== selectedId) {
         voice.stopSpeaking();
         setForcedClip(null);
@@ -231,10 +231,7 @@ export default function HomePage() {
         setStudioRotate(false);
         setSelectedId(nextId);
       }
-      if (openStudio) {
-        setShowDropdown(false);
-        setViewMode("studio");
-      }
+      setShowDropdown(false);
     },
     [selectedId, voice]
   );
@@ -395,7 +392,7 @@ export default function HomePage() {
   const settingTiles = [
     { id: "apps", label: "All Apps", icon: LayoutGrid, bg: "linear-gradient(145deg, #f43f97, #db2777)" },
     { id: "voice", label: "Voice", icon: Mic, bg: "linear-gradient(145deg, #22d3ee, #0284c7)" },
-    { id: "lang", label: activeSettings.language === "BN" ? "BN/EN" : "EN/BN", icon: Globe, bg: "linear-gradient(145deg, #fbbf24, #d97706)" },
+    { id: "lang", label: activeSettings.language === "BN" ? "BN→EN" : activeSettings.language === "EN" ? "EN→AR" : "AR→BN", icon: Globe, bg: "linear-gradient(145deg, #fbbf24, #d97706)" },
     { id: "theme", label: "Theme", icon: Palette, bg: "linear-gradient(145deg, #c084fc, #7e22ce)", toggled: roseTheme },
     { id: "net", label: "Internet", icon: Globe, bg: "linear-gradient(145deg, #38bdf8, #1d4ed8)", toggled: isOnline },
     { id: "download", label: "Install", icon: Download, bg: "linear-gradient(145deg, #4ade80, #15803d)" },
@@ -404,7 +401,7 @@ export default function HomePage() {
     { id: "reset", label: "Reset", icon: RefreshCw, bg: "linear-gradient(145deg, #fde047, #eab308)" },
     { id: "backup", label: "Backup", icon: Save, bg: "linear-gradient(145deg, #38bdf8, #0369a1)" },
     { id: "share", label: "Share", icon: Share2, bg: "linear-gradient(145deg, #60a5fa, #1d4ed8)" },
-    { id: "more", label: "APIs", icon: MoreHorizontal, bg: "linear-gradient(145deg, #818cf8, #4338ca)" },
+    { id: "more", label: "Voice+", icon: MoreHorizontal, bg: "linear-gradient(145deg, #818cf8, #4338ca)" },
   ];
 
   const handleSettingClick = (id: string) => {
@@ -417,7 +414,7 @@ export default function HomePage() {
         break;
       case "lang":
         updateCharSettings(selectedId, {
-          language: activeSettings.language === "BN" ? "EN" : "BN",
+          language: cycleAppLanguage(activeSettings.language),
         });
         break;
       case "theme":
@@ -445,7 +442,7 @@ export default function HomePage() {
         void handleShare();
         break;
       case "more":
-        openFullSettings("providers");
+        openFullSettings("voice");
         break;
     }
   };
@@ -473,475 +470,64 @@ export default function HomePage() {
         modelLoadState.status === "ready" ? "has-3d-model" : ""
       }`}
     >
-      {/* Render 3D / Full-Bleed Portrait Stage behind Studio view */}
-      {viewMode === "studio" && (
-        <Character3DStage
-          characterId={selectedId}
-          accent={activeChar.accent}
-          poseId={activeSettings.poseId}
-          emotionId={activeSettings.emotionId}
-          isSpeaking={voice.isSpeaking}
-          audioLevelRef={voice.audioLevelRef}
-          modelRecord={activeModelRecord}
-          referenceFallbackPhoto={activeChar.photo}
-          characterName={activeChar.name}
-          forcedClip={forcedClip}
-          studioZoom={studioZoom}
-          studioRotate={studioRotate}
-          studioResetKey={studioResetKey}
-          showPedestal={true}
-          onModelInspected={setModelStats}
-          onLoadStateChange={setModelLoadState}
-        />
-      )}
+      {/* Full-Screen 3D / Portrait Stage behind Neon Studio UI */}
+      <Character3DStage
+        characterId={selectedId}
+        accent={activeChar.accent}
+        poseId={activeSettings.poseId}
+        emotionId={activeSettings.emotionId}
+        isSpeaking={voice.isSpeaking}
+        audioLevelRef={voice.audioLevelRef}
+        modelRecord={activeModelRecord}
+        referenceFallbackPhoto={activeChar.photo}
+        characterName={activeChar.name}
+        forcedClip={forcedClip}
+        studioZoom={studioZoom}
+        studioRotate={studioRotate}
+        studioResetKey={studioResetKey}
+        showPedestal={true}
+        onModelInspected={setModelStats}
+        onLoadStateChange={setModelLoadState}
+      />
 
-      {/* VIEW 1: Home / Explore 2-Column 9:16 Portrait Grid (#0a0a0f) */}
-      {viewMode === "explore" ? (
-        <ExploreGridView
-          selectedId={selectedId}
-          allSettings={charSettings}
-          onSelectCharacter={(id) => handleSelectCharacter(id, true)}
-          onQuickChat={(id) => {
-            handleSelectCharacter(id, true);
-            setActiveModal("chat");
-          }}
-          onQuickCall={(id) => {
-            handleSelectCharacter(id, true);
-            setVideoCallOpen(true);
-          }}
-          onOpenSettings={() => openFullSettings("providers")}
-          onOpenJoinFree={() => {
-            handleSelectCharacter(selectedId, true);
-            flashToast("Welcome! Free access ready.");
-          }}
-        />
-      ) : (
-        /* VIEW 2: Full-Screen Character Profile & Studio View */
-        <CharacterStudioView
-          character={activeChar}
-          settings={activeSettings}
-          isSpeaking={voice.isSpeaking}
-          volume={voice.volume}
-          latestReply={latestReplyMap[selectedId] ?? null}
-          studioZoom={studioZoom}
-          studioRotate={studioRotate}
-          onSelectCharacter={(id) => handleSelectCharacter(id, true)}
-          onVolumeChange={voice.setVolume}
-          onUpdateSettings={(patch) => {
-            if (patch.poseId) setForcedClip(null);
-            updateCharSettings(selectedId, patch);
-          }}
-          onToggleRotate={() => setStudioRotate((r) => !r)}
-          onToggleZoom={() => setStudioZoom((z) => (z > 1.08 ? 1 : 1.24))}
-          onResetStage={() => {
-            setStudioZoom(1);
-            setStudioRotate(false);
-            setStudioResetKey((k) => k + 1);
-            updateCharSettings(selectedId, { poseId: "wave", emotionId: "smile" });
-            flashToast("Stage reset");
-          }}
-          onSpeakText={(text) => speakForChar(selectedId, text)}
-          onStopSpeak={voice.stopSpeaking}
-          onOpenModal={(m) => setActiveModal(m)}
-          onOpenVideoCall={() => setVideoCallOpen(true)}
-          onOpenSettings={() => openFullSettings("providers")}
-          onOpenProfile={() => setActiveModal("profile")}
-          onGoHome={() => {
-            voice.stopSpeaking();
-            setStudioRotate(false);
-            setStudioZoom(1);
-            setViewMode("explore");
-          }}
-        />
-      )}
-
-      {/* Hidden legacy classic branch removed cleanly to keep single unified Explore <-> Studio architecture */}
-      {false && (
-      <div className="ui-shell">
-        {/* TOP HEADER */}
-        <header className="ui-topbar">
-          <div className="ui-brand">
-            <svg className="ui-heart-logo" viewBox="0 0 64 58" aria-hidden="true">
-              <defs>
-                <linearGradient id="uiHeartOuter" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#ff85d0" />
-                  <stop offset="55%" stopColor="#ec4899" />
-                  <stop offset="100%" stopColor="#a855f7" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M32 54S6 37.8 6 19.5C6 10.5 13 4 21.5 4c5.1 0 9.6 2.5 10.5 6.2C32.9 6.5 37.4 4 42.5 4 51 4 58 10.5 58 19.5 58 37.8 32 54 32 54z"
-                fill="rgba(30, 8, 56, 0.5)"
-                stroke="url(#uiHeartOuter)"
-                strokeWidth="4.5"
-              />
-              <path
-                d="M32 45S14 33.8 14 21.2C14 15.2 18.8 11 24.4 11c3.4 0 6.4 1.7 7.6 4.4 1.2-2.7 4.2-4.4 7.6-4.4C45.2 11 50 15.2 50 21.2 50 33.8 32 45 32 45z"
-                fill="none"
-                stroke="#ff5ec4"
-                strokeWidth="3.5"
-              />
-            </svg>
-            <div className="ui-brand-meta">
-              <div className="ui-brand-title-row">
-                <h1 className="ui-brand-title">AI Girlfriend</h1>
-                <Crown className="ui-brand-crown" size={19} fill="#facc15" />
-              </div>
-              <p className="ui-brand-sub">Super AI Companion ❤️</p>
-            </div>
-          </div>
-
-          <div className="ui-top-right">
-            {pwa.isInstallable && !pwa.isInstalled && (
-              <button
-                type="button"
-                className="ui-install-pill"
-                onClick={() => void pwa.install()}
-                title="Install App"
-              >
-                <Download size={12} />
-                <span>Install</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="ui-profile-pill"
-              onClick={() => setShowDropdown((prev) => !prev)}
-            >
-              <div
-                role="img"
-                aria-label={activeChar.name}
-                className="ui-pill-avatar"
-                style={getCharacterFaceStyle(activeChar.id)}
-              />
-              <div className="ui-pill-info">
-                <span className="ui-pill-name">{activeChar.name}</span>
-                <span className={`ui-pill-status-row ${isOnline ? "is-online" : "is-offline"}`}>
-                  <span className="ui-dot" />
-                  <span>{isOnline ? "Online" : "Offline"}</span>
-                  <ChevronDown size={11} />
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="ui-top-circle-btn"
-              onClick={() => openFullSettings("permissions")}
-            >
-              <Bell size={16} />
-              <span className="ui-badge-num">3</span>
-            </button>
-
-            <button
-              type="button"
-              aria-label="Open Settings"
-              className={`ui-top-circle-btn ${activeModal === "settings" ? "active" : ""}`}
-              onClick={() => {
-                setShowDropdown(false);
-                openFullSettings("providers");
-              }}
-            >
-              <Settings size={16} />
-            </button>
-
-            {showDropdown && (
-              <div className="ui-dropdown">
-                {CHARACTERS.map((char) => (
-                  <button
-                    key={char.id}
-                    type="button"
-                    className={`ui-dropdown-item ${char.id === selectedId ? "active" : ""}`}
-                    onClick={() => {
-                      handleSelectCharacter(char.id, true);
-                      setShowDropdown(false);
-                    }}
-                  >
-                    <div
-                      role="img"
-                      aria-label={char.name}
-                      className="ui-dropdown-avatar"
-                      style={getCharacterFaceStyle(char.id)}
-                    />
-                    <span style={{ flex: 1 }}>{char.name}</span>
-                    <span style={{ fontSize: "9px", color: "#cbd5e1" }}>{char.role}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="ui-dropdown-item"
-                  onClick={() => {
-                    setShowDropdown(false);
-                    setActiveModal("profile");
-                  }}
-                >
-                  <Info size={14} />
-                  <span style={{ flex: 1 }}>Open {activeChar.name} Profile</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </header>
-
-        {/* MIDDLE STAGE */}
-        <div className="ui-middle">
-          {/* Static crisp speech bubble (NO bounce animation) — tap to hear voice or open chat */}
-          <button
-            type="button"
-            className="ui-speech-bubble"
-            onClick={() =>
-              speakForChar(
-                selectedId,
-                activeSettings.language === "BN" ? activeChar.bnGreeting : activeChar.enGreeting
-              )
-            }
-            title="Tap to speak"
-          >
-            <p className="ui-speech-text" style={{ whiteSpace: "pre-line" }}>
-              {activeSettings.language === "BN" ? activeChar.bnGreeting : activeChar.enGreeting}{" "}
-              <span aria-hidden="true">{activeEmotionEmoji}</span>
-            </p>
-            <div className="ui-speech-wave" aria-hidden="true">
-              {WAVE_BARS.map((h, i) => (
-                <span
-                  key={i}
-                  className={`ui-speech-bar ${voice.isSpeaking ? "is-live" : ""}`}
-                  style={{ height: `${h}%`, animationDelay: `${i * 0.09}s` }}
-                />
-              ))}
-            </div>
-          </button>
-
-          {/* LEFT COLUMN: 4 separate character cards + 4 stacked pill buttons */}
-          <aside className="ui-left-col">
-            <div className="ui-char-list">
-              {CHARACTERS.map((char) => (
-                <button
-                  key={char.id}
-                  type="button"
-                  onClick={() => handleSelectCharacter(char.id, true)}
-                  title={`Open ${char.name} Studio`}
-                  className={`ui-char-card ${char.id === selectedId ? "active" : ""}`}
-                  style={
-                    {
-                      "--card-accent": char.accent,
-                      "--card-bar": char.barBg,
-                    } as React.CSSProperties
-                  }
-                >
-                  <div className="ui-char-img-wrap">
-                    <div
-                      role="img"
-                      aria-label={char.name}
-                      className="ui-char-img"
-                      style={getCharacterFaceStyle(char.id)}
-                    />
-                    <span className="ui-char-dot" />
-                  </div>
-                  <div className="ui-char-footer">
-                    <span className="ui-char-name">{char.name}</span>
-                    <span className="ui-char-role">{char.role}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <div className="ui-left-pills">
-              <button
-                type="button"
-                onClick={() => setActiveModal("chat")}
-                className={`ui-pill-action chat ${activeModal === "chat" ? "selected" : ""}`}
-              >
-                <MessageSquareText size={13} />
-                <span>Chat</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveModal("voice")}
-                className={`ui-pill-action voice ${activeModal === "voice" ? "selected" : ""}`}
-              >
-                <Mic size={13} />
-                <span>Voice</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveModal("call")}
-                className={`ui-pill-action call ${activeModal === "call" ? "selected" : ""}`}
-              >
-                <Phone size={13} />
-                <span>Call</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveModal("memory")}
-                className={`ui-pill-action memory ${activeModal === "memory" ? "selected" : ""}`}
-              >
-                <Brain size={13} />
-                <span>Memory</span>
-              </button>
-            </div>
-          </aside>
-
-          {/* RIGHT COLUMN: Compact small icons matching left-side icon weight */}
-          <aside className="ui-right-col">
-            <div className="ui-right-cards">
-              {/* Emotion 3x2 */}
-              <section className="ui-card">
-                <h2 className="ui-card-title">Emotion</h2>
-                <div className="ui-emoji-grid">
-                  {EMOTIONS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={item.label}
-                      onClick={() => updateCharSettings(selectedId, { emotionId: item.id })}
-                      className={`ui-emoji-btn ${activeSettings.emotionId === item.id ? "active" : ""}`}
-                    >
-                      {item.emoji}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              {/* Mode */}
-              <section className="ui-card">
-                <h2 className="ui-card-title">Mode</h2>
-                <div className="ui-toggle-grid">
-                  <button
-                    type="button"
-                    onClick={() => updateCharSettings(selectedId, { mode: "online" })}
-                    className={`ui-toggle-btn ${isOnline ? "on" : ""}`}
-                  >
-                    <Globe size={11} />
-                    <span>Online</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateCharSettings(selectedId, { mode: "offline" })}
-                    className={`ui-toggle-btn ${!isOnline ? "off" : ""}`}
-                  >
-                    <WifiOff size={11} />
-                    <span>Offline</span>
-                  </button>
-                </div>
-              </section>
-
-              {/* Memory */}
-              <section className="ui-card">
-                <h2 className="ui-card-title">Memory</h2>
-                <div className="ui-toggle-grid">
-                  <button
-                    type="button"
-                    onClick={() => updateCharSettings(selectedId, { memoryOn: true })}
-                    className={`ui-toggle-btn ${activeSettings.memoryOn ? "on" : ""}`}
-                  >
-                    <Brain size={11} />
-                    <span>On</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateCharSettings(selectedId, { memoryOn: false })}
-                    className={`ui-toggle-btn ${!activeSettings.memoryOn ? "off" : ""}`}
-                  >
-                    <Database size={11} />
-                    <span>Off</span>
-                  </button>
-                </div>
-              </section>
-
-              {/* Character Action 3x2 */}
-              <section className="ui-card">
-                <h2 className="ui-card-title">Action</h2>
-                <div className="ui-action-grid">
-                  {ACTIONS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => updateCharSettings(selectedId, { poseId: item.id })}
-                        className={`ui-pose-btn ${activeSettings.poseId === item.id ? "active" : ""}`}
-                      >
-                        <Icon size={11} />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            </div>
-
-            {/* Compact Floating Settings 4x3 Popup Panel */}
-            {showSettingsPopup && (
-              <section className="ui-settings-panel" aria-label="Quick Settings">
-                <div className="ui-settings-head">
-                  <h2 className="ui-settings-title">Settings</h2>
-                  <button
-                    type="button"
-                    aria-label="Close Settings"
-                    onClick={() => setShowSettingsPopup(false)}
-                    className="ui-settings-close"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-                <div className="ui-settings-grid">
-                  {settingTiles.map((tile) => {
-                    const Icon = tile.icon;
-                    return (
-                      <button
-                        key={tile.id}
-                        type="button"
-                        onClick={() => handleSettingClick(tile.id)}
-                        className={`ui-setting-tile ${tile.toggled ? "toggled" : ""}`}
-                      >
-                        <span className="ui-setting-icon" style={{ background: tile.bg }}>
-                          <Icon size={12} />
-                        </span>
-                        <span>{tile.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-          </aside>
-        </div>
-
-        {/* BOTTOM BAR: 6 Circular Neon Icons + Right FAB */}
-        <footer className="ui-bottombar">
-          <div className="ui-bottom-circles">
-            {BOTTOM_APPS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveModal(item.id)}
-                  className={`ui-circle-btn ${activeModal === item.id ? "active" : ""}`}
-                  style={{ "--c-ring": item.ring } as React.CSSProperties}
-                >
-                  <Icon size={16} color={item.iconColor} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            aria-label="Toggle Quick Settings Popup"
-            onClick={() => setShowSettingsPopup((prev) => !prev)}
-            className={`ui-fab-btn ${showSettingsPopup ? "active" : ""}`}
-          >
-            <LayoutGrid size={20} />
-            <span className="ui-fab-dot" />
-          </button>
-        </footer>
-      </div>
-      )}
+      {/* Neon Purple AI Girlfriend — Super AI Companion Studio View */}
+      <CharacterStudioView
+        character={activeChar}
+        settings={activeSettings}
+        allSettings={charSettings}
+        messages={activeMessages}
+        memories={activeMemories}
+        isSpeaking={voice.isSpeaking}
+        volume={voice.volume}
+        latestReply={latestReplyMap[selectedId] ?? null}
+        studioZoom={studioZoom}
+        studioRotate={studioRotate}
+        onSelectCharacter={handleSelectCharacter}
+        onVolumeChange={voice.setVolume}
+        onUpdateSettings={(patch) => {
+          if (patch.poseId) setForcedClip(null);
+          updateCharSettings(selectedId, patch);
+        }}
+        onMessagesChange={(next) => updateMessages(selectedId, next)}
+        onLatestReply={(text) =>
+          setLatestReplyMap((prev) => ({ ...prev, [selectedId]: text }))
+        }
+        onToggleRotate={() => setStudioRotate((r) => !r)}
+        onToggleZoom={() => setStudioZoom((z) => (z > 1.08 ? 1 : 1.24))}
+        onResetStage={() => {
+          setStudioZoom(1);
+          setStudioRotate(false);
+          setStudioResetKey((k) => k + 1);
+          updateCharSettings(selectedId, { poseId: "wave", emotionId: "smile" });
+          flashToast("Stage reset");
+        }}
+        onSpeakText={(text) => speakForChar(selectedId, text)}
+        onStopSpeak={voice.stopSpeaking}
+        onOpenModal={(m) => setActiveModal(m)}
+        onOpenVideoCall={() => setVideoCallOpen(true)}
+        onOpenSettings={() => openFullSettings("voice")}
+        onOpenProfile={() => setActiveModal("profile")}
+      />
 
       {/* Offline network banner */}
       {!pwa.isOnlineNet && (
@@ -967,6 +553,9 @@ export default function HomePage() {
           voiceError={voice.voiceError}
           muted={voice.muted}
           activeEngine={voice.activeEngine}
+          sttEngine={voice.sttEngine}
+          isTranscribing={voice.isTranscribing}
+          whisperConfigured={voice.whisperConfigured}
           interactionMode={voice.interactionMode}
           handsFreeActive={voice.handsFreeActive}
           micLevel={voice.micLevel}
@@ -1008,17 +597,24 @@ export default function HomePage() {
           memories={activeMemories}
           isSpeaking={voice.isSpeaking}
           isListening={voice.isListening}
+          isTranscribing={voice.isTranscribing}
           transcript={voice.transcript}
           micLevel={voice.micLevel}
+          vadDetected={voice.vadDetected}
           muted={voice.muted}
+          activeEngine={voice.activeEngine}
+          sttEngine={voice.sttEngine}
+          whisperConfigured={voice.whisperConfigured}
+          supportsMediaSession={voice.supportsMediaSession}
           voiceError={voice.voiceError}
           audioLevelRef={voice.audioLevelRef}
           onToggleMute={() => voice.setMuted((m) => !m)}
           onToggleLang={() =>
             updateCharSettings(selectedId, {
-              language: activeSettings.language === "BN" ? "EN" : "BN",
+              language: cycleAppLanguage(activeSettings.language),
             })
           }
+          onUpdateSettings={(patch) => updateCharSettings(selectedId, patch)}
           onStartListen={(cb, continuous) =>
             voice.startListening(activeSettings.language, cb, { continuous })
           }
@@ -1029,6 +625,7 @@ export default function HomePage() {
           onLatestReply={(text) =>
             setLatestReplyMap((prev) => ({ ...prev, [selectedId]: text }))
           }
+          onUpdateMediaSession={voice.updateMediaSession}
           onClose={() => {
             voice.stopListening();
             voice.stopSpeaking();
@@ -1079,7 +676,7 @@ export default function HomePage() {
           onTestVoice={() =>
             speakForChar(
               selectedId,
-              activeSettings.language === "BN" ? activeChar.bnGreeting : activeChar.enGreeting
+              getCharacterGreeting(activeChar, activeSettings.language)
             )
           }
           onOpenChat={() => setActiveModal("chat")}
@@ -1107,7 +704,7 @@ export default function HomePage() {
             const c = getCharacter(charId);
             speakForChar(
               charId,
-              charSettings[charId].language === "BN" ? c.bnGreeting : c.enGreeting
+              getCharacterGreeting(c, charSettings[charId].language)
             );
           }}
           onDataImported={hydrateAll}

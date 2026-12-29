@@ -4,11 +4,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clampFemininePitch,
   clampNaturalSpeechRate,
+  getLanguageLocale,
   getVoiceProfile,
   isKnownFemaleVoiceName,
   isMaleVoiceName,
+  isNeutralBanglaVoiceName,
+  sanitizeTextForSpeech,
 } from "@/lib/voices";
-import type { CharacterId, VoiceEngineKind, VoiceInteractionMode } from "@/lib/types";
+import type {
+  AppLanguage,
+  CharacterId,
+  SttEngineKind,
+  VoiceEngineKind,
+  VoiceInteractionMode,
+} from "@/lib/types";
 
 interface SpeechRecognitionAlternative {
   transcript: string;
@@ -40,13 +49,12 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 export interface SpeakOptions {
   characterId: CharacterId;
-  lang: "BN" | "EN";
+  lang: AppLanguage;
   emotion?: string;
   pitch?: number;
   rate?: number;
   voiceName?: string;
   tryCloudTTS?: boolean;
-  preferredEngine?: "auto" | "azure" | "gemini" | "elevenlabs";
   onDone?: () => void;
 }
 
@@ -55,49 +63,90 @@ interface VoicePickResult {
   blockedMaleOnly: boolean;
 }
 
+function waitForVoices(maxWaitMs = 450): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return Promise.resolve([]);
+  }
+  const existing = window.speechSynthesis.getVoices();
+  if (existing.length > 0) return Promise.resolve(existing);
+
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.speechSynthesis.removeEventListener("voiceschanged", onChanged);
+      resolve(window.speechSynthesis.getVoices());
+    };
+    const onChanged = () => finish();
+    window.speechSynthesis.addEventListener("voiceschanged", onChanged);
+    window.setTimeout(finish, maxWaitMs);
+  });
+}
+
 function pickFemaleVoice(
   available: SpeechSynthesisVoice[],
-  isBengali: boolean,
+  targetLang: AppLanguage,
   charId: CharacterId,
   preferredName?: string
 ): VoicePickResult {
-  const safeAll = available.filter((v) => !isMaleVoiceName(v.name));
+  const isBengali = targetLang === "BN";
+  const isArabic = targetLang === "AR";
+  const safeAll = available.filter(
+    (v) => !isMaleVoiceName(v.name) && !isMaleVoiceName(v.voiceURI || "")
+  );
 
   // Strictly reject any saved/selected male voice name
   if (preferredName && !isMaleVoiceName(preferredName)) {
     const exact = safeAll.find((v) => v.name === preferredName);
-    if (exact) return { voice: exact, blockedMaleOnly: false };
+    const langPrefix = isBengali ? "bn" : isArabic ? "ar" : "en";
+    if (
+      exact &&
+      (exact.lang.toLowerCase().startsWith(langPrefix) ||
+        (!isBengali && !isArabic && isKnownFemaleVoiceName(exact.name)))
+    ) {
+      return { voice: exact, blockedMaleOnly: false };
+    }
   }
 
   const profile = getVoiceProfile(charId);
+  const langPrefix = isBengali ? "bn" : isArabic ? "ar" : "en";
   const langMatchAll = available.filter((v) =>
-    isBengali ? v.lang.toLowerCase().startsWith("bn") : v.lang.toLowerCase().startsWith("en")
+    v.lang.toLowerCase().startsWith(langPrefix)
   );
-  const langSafe = langMatchAll.filter((v) => !isMaleVoiceName(v.name));
+  const langSafe = langMatchAll.filter(
+    (v) => !isMaleVoiceName(v.name) && !isMaleVoiceName(v.voiceURI || "")
+  );
 
-  // If the device ONLY has explicitly male voices for this language, block male playback strictly
   if (langMatchAll.length > 0 && langSafe.length === 0) {
     return { voice: undefined, blockedMaleOnly: true };
   }
 
-  // Prefer verified female voices for the target language first
   const langChosen =
-    langSafe.find((v) => profile.browserVoiceHints.test(v.name)) ??
+    langSafe.find(
+      (v) => isKnownFemaleVoiceName(v.name) && profile.browserVoiceHints.test(v.name)
+    ) ??
     langSafe.find((v) => isKnownFemaleVoiceName(v.name)) ??
+    langSafe.find((v) => isKnownFemaleVoiceName(v.voiceURI || "")) ??
+    langSafe.find((v) => profile.browserVoiceHints.test(v.name)) ??
     langSafe.find((v) => /google|natural|neural/i.test(v.name)) ??
     langSafe[0];
 
   if (langChosen) return { voice: langChosen, blockedMaleOnly: false };
 
-  // If no Bengali voice exists on the device at all, prefer a known female Indic/English voice
-  // rather than letting the browser fall back to an unknown OS male default voice.
   const anyFemale =
-    safeAll.find((v) => isKnownFemaleVoiceName(v.name) && (isBengali ? /bn|hi|in/i.test(v.lang) : /en/i.test(v.lang))) ??
-    safeAll.find((v) => isKnownFemaleVoiceName(v.name));
+    safeAll.find(
+      (v) =>
+        isKnownFemaleVoiceName(v.name) &&
+        (isBengali
+          ? /bn|hi|in/i.test(v.lang)
+          : isArabic
+          ? /ar/i.test(v.lang)
+          : /en/i.test(v.lang))
+    ) ?? safeAll.find((v) => isKnownFemaleVoiceName(v.name));
 
   if (anyFemale) return { voice: anyFemale, blockedMaleOnly: false };
 
-  // Last resort: refuse to leave voice unset if all available voices are male
   if (available.length > 0 && safeAll.length === 0) {
     return { voice: undefined, blockedMaleOnly: true };
   }
@@ -118,15 +167,37 @@ function base64Pcm16ToFloat32(b64: string): Float32Array {
   return out;
 }
 
+function pickRecorderMimeType(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  for (const c of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(c)) return c;
+    } catch {
+      // ignore
+    }
+  }
+  return "";
+}
+
 export function useVoiceEngine() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [activeEngine, setActiveEngine] = useState<VoiceEngineKind>("idle");
-  const [interactionMode, setInteractionMode] = useState<VoiceInteractionMode>("hands-free");
+  const [sttEngine, setSttEngine] = useState<SttEngineKind>("idle");
+  const [whisperConfigured, setWhisperConfigured] = useState<boolean>(false);
+  const [interactionMode, setInteractionMode] =
+    useState<VoiceInteractionMode>("hands-free");
   const [handsFreeActive, setHandsFreeActive] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [vadDetected, setVadDetected] = useState(false);
@@ -137,18 +208,14 @@ export function useVoiceEngine() {
     const clamped = Math.min(1, Math.max(0, next));
     volumeRef.current = clamped;
     setVolumeState(clamped);
-    if (audioElRef.current) {
-      audioElRef.current.volume = clamped;
-    }
-    if (liveGainRef.current) {
-      liveGainRef.current.gain.value = clamped;
-    }
+    if (audioElRef.current) audioElRef.current.volume = clamped;
+    if (liveGainRef.current) liveGainRef.current.gain.value = clamped;
   }, []);
 
-  // Live amplitude ref read directly by Character3DStage at 60fps (no React re-render overhead)
+  // Live amplitude ref read directly by Character3DStage & Voice Orb at 60fps
   const audioLevelRef = useRef(0);
 
-  // Single-speaker playback generation guard (guarantees NO overlapping voices)
+  // Single-speaker playback generation guard (NO overlapping voices)
   const playbackGenRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -162,8 +229,19 @@ export function useVoiceEngine() {
   const queueRef = useRef<Array<{ text: string; opts: SpeakOptions }>>([]);
   const queueRunningRef = useRef(false);
 
-  // Mic / VAD / Continuous STT refs
+  // Mic / VAD / Whisper MediaRecorder / Browser STT fallback refs
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordingStartedAtRef = useRef(0);
+  const speechStartedRef = useRef(false);
+  const lastVoiceAtRef = useRef(0);
+  const whisperBusyRef = useRef(false);
+  const whisperModeRef = useRef(false);
+  const listenLangRef = useRef<AppLanguage>("BN");
+  const onFinalRef = useRef<((text: string) => void) | null>(null);
+  const discardChunkRef = useRef(false);
+
   const micStreamRef = useRef<MediaStream | null>(null);
   const micCtxRef = useRef<AudioContext | null>(null);
   const vadRafRef = useRef<number | null>(null);
@@ -185,11 +263,30 @@ export function useVoiceEngine() {
     handsFreeRef.current = handsFreeActive;
   }, [handsFreeActive]);
 
+  // Check server Whisper API availability (no secrets exposed — boolean only)
+  useEffect(() => {
+    let active = true;
+    fetch("/api/stt")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { configured?: boolean } | null) => {
+        if (active && data && typeof data.configured === "boolean") {
+          setWhisperConfigured(data.configured);
+        }
+      })
+      .catch(() => {
+        if (active) setWhisperConfigured(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    // Never expose male voices in dropdowns or pickers
     const refresh = () => {
-      const onlySafe = window.speechSynthesis.getVoices().filter((v) => !isMaleVoiceName(v.name));
+      const onlySafe = window.speechSynthesis
+        .getVoices()
+        .filter((v) => !isMaleVoiceName(v.name) && !isMaleVoiceName(v.voiceURI || ""));
       setVoices(onlySafe);
     };
     refresh();
@@ -219,7 +316,10 @@ export function useVoiceEngine() {
     }
   }, []);
 
-  const ensureLiveCtx = useCallback((): { ctx: AudioContext; analyser: AnalyserNode } | null => {
+  const ensureLiveCtx = useCallback((): {
+    ctx: AudioContext;
+    analyser: AnalyserNode;
+  } | null => {
     if (typeof window === "undefined") return null;
     try {
       if (!liveAudioCtxRef.current || liveAudioCtxRef.current.state === "closed") {
@@ -246,7 +346,6 @@ export function useVoiceEngine() {
     }
   }, []);
 
-  // Poll RMS amplitude from an AnalyserNode into audioLevelRef for real-time 3D lip sync
   const meterStopRef = useRef<(() => void) | null>(null);
   const startAnalyserMeter = useCallback((analyser: AnalyserNode, gen: number) => {
     meterStopRef.current?.();
@@ -325,42 +424,59 @@ export function useVoiceEngine() {
   }, [clearTtsPulse]);
 
   const speakBrowserTTS = useCallback(
-    (text: string, opts: SpeakOptions, gen: number): Promise<void> =>
-      new Promise((resolve) => {
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-          setVoiceError("Speech synthesis is not supported in this browser.");
-          resolve();
-          return;
-        }
-        if (playbackGenRef.current !== gen) {
-          resolve();
-          return;
-        }
+    async (text: string, opts: SpeakOptions, gen: number): Promise<void> => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        setVoiceError("Speech synthesis is not supported in this browser.");
+        return;
+      }
+      if (playbackGenRef.current !== gen) return;
 
+      const cleanText = sanitizeTextForSpeech(text);
+      if (!cleanText) return;
+
+      const available = await waitForVoices(450);
+      if (playbackGenRef.current !== gen) return;
+
+      await new Promise<void>((resolve) => {
         const profile = getVoiceProfile(opts.characterId);
-        const utter = new SpeechSynthesisUtterance(text);
-        const isBengali = opts.lang === "BN" || /[\u0980-\u09FF]/.test(text);
-        utter.lang = isBengali ? "bn-BD" : "en-US";
-        utter.pitch = clampFemininePitch(opts.pitch, profile.browserPitch);
-        utter.rate = clampNaturalSpeechRate(opts.rate, profile.browserRate);
-        utter.volume = volumeRef.current;
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        const isBengali = opts.lang === "BN" || /[\u0980-\u09FF]/.test(cleanText);
+        const isArabic =
+          !isBengali && (opts.lang === "AR" || /[\u0600-\u06FF]/.test(cleanText));
+        const detectedLang: AppLanguage = isBengali ? "BN" : isArabic ? "AR" : "EN";
 
         const pick = pickFemaleVoice(
-          window.speechSynthesis.getVoices(),
-          isBengali,
+          available,
+          detectedLang,
           opts.characterId,
           opts.voiceName
         );
         if (pick.blockedMaleOnly) {
           setVoiceError(
             isBengali
-              ? "এই ডিভাইসে শুধু পুরুষ কণ্ঠ পাওয়া গেছে, তাই ভয়েস বন্ধ রাখা হয়েছে। শুধু নারী কণ্ঠের জন্য Online Mode চালু করুন।"
+              ? "এই ডিভাইসে শুধু পুরুষ কণ্ঠ পাওয়া গেছে, তাই নারী কণ্ঠের নিরাপত্তায় ভয়েস বন্ধ রাখা হয়েছে। Online Mode (Edge TTS) চালু করুন।"
+              : isArabic
+              ? "تم العثور على صوت رجالي فقط على هذا الجهاز، لذا تم إيقاف الصوت للحفاظ على صوت نسائي فقط."
               : "Only a male system voice was found, so playback was blocked to keep female-only voices."
           );
           resolve();
           return;
         }
-        if (pick.voice) utter.voice = pick.voice;
+
+        if (pick.voice) {
+          utter.voice = pick.voice;
+          utter.lang = pick.voice.lang || getLanguageLocale(detectedLang);
+        } else {
+          utter.lang = getLanguageLocale(detectedLang);
+        }
+
+        let targetPitch = clampFemininePitch(opts.pitch, profile.browserPitch);
+        if (pick.voice && isNeutralBanglaVoiceName(pick.voice.name)) {
+          targetPitch = Math.min(1.28, Math.max(targetPitch, 1.14));
+        }
+        utter.pitch = targetPitch;
+        utter.rate = clampNaturalSpeechRate(opts.rate, profile.browserRate);
+        utter.volume = volumeRef.current;
 
         let boundaryEnergy = 0.6;
         utter.onboundary = () => {
@@ -383,7 +499,10 @@ export function useVoiceEngine() {
               return;
             }
             const t = performance.now() * 0.001;
-            const wave = Math.max(0.08, Math.sin(t * 14) * 0.4 + Math.sin(t * 23) * 0.3 + 0.35);
+            const wave = Math.max(
+              0.08,
+              Math.sin(t * 14) * 0.4 + Math.sin(t * 23) * 0.3 + 0.35
+            );
             audioLevelRef.current = Math.min(1, wave * boundaryEnergy);
             boundaryEnergy = Math.max(0.48, boundaryEnergy * 0.93);
           }, 45);
@@ -401,20 +520,41 @@ export function useVoiceEngine() {
 
         utter.onend = finish;
         utter.onerror = finish;
-        window.speechSynthesis.speak(utter);
-      }),
+
+        try {
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch {
+          // ignore
+        }
+        window.setTimeout(() => {
+          if (playbackGenRef.current !== gen) {
+            resolve();
+            return;
+          }
+          try {
+            window.speechSynthesis.speak(utter);
+          } catch {
+            finish();
+          }
+        }, 28);
+      });
+    },
     [clearTtsPulse]
   );
 
+  // Primary TTS: Microsoft Edge TTS (Free) via /api/speak with strict female-only voices
+  // (bn-BD-NabanitaNeural for Bangla, distinct female neural voices for EN & AR)
   const playSingleUtterance = useCallback(
     async (text: string, opts: SpeakOptions, gen: number): Promise<void> => {
       if (muted || !text.trim() || typeof window === "undefined") return;
       if (playbackGenRef.current !== gen) return;
 
       const isOnlineNet = typeof navigator === "undefined" || navigator.onLine;
-      const shouldTryCloud = Boolean(opts.tryCloudTTS && isOnlineNet);
+      const shouldTryEdge = Boolean(opts.tryCloudTTS !== false && isOnlineNet);
 
-      if (shouldTryCloud) {
+      if (shouldTryEdge) {
         const ac = new AbortController();
         abortControllerRef.current = ac;
         try {
@@ -426,14 +566,21 @@ export function useVoiceEngine() {
               characterId: opts.characterId,
               lang: opts.lang,
               emotion: opts.emotion,
-              preferredEngine: opts.preferredEngine || "auto",
+              pitch: opts.pitch,
+              rate: opts.rate,
             }),
             signal: ac.signal,
           });
           if (playbackGenRef.current !== gen) return;
 
           if (res.ok && res.headers.get("content-type")?.includes("audio")) {
-            const engineHeader = res.headers.get("x-voice-engine") as VoiceEngineKind | null;
+            const genderHeader = (res.headers.get("x-voice-gender") || "").toLowerCase();
+            if (genderHeader && genderHeader !== "female") {
+              await speakBrowserTTS(text, opts, gen);
+              return;
+            }
+            const engineHeader =
+              (res.headers.get("x-voice-engine") as VoiceEngineKind | null) || "edge-tts";
             const blob = await res.blob();
             if (playbackGenRef.current !== gen) return;
             const url = URL.createObjectURL(blob);
@@ -442,7 +589,6 @@ export function useVoiceEngine() {
             audio.volume = volumeRef.current;
             audioElRef.current = audio;
 
-            // Attach RMS analyser for authentic audio-synced 3D lip sync
             const ctx = ensureAudioCtx();
             let analyser: AnalyserNode | null = null;
             if (ctx) {
@@ -479,7 +625,7 @@ export function useVoiceEngine() {
                   return;
                 }
                 setIsSpeaking(true);
-                setActiveEngine(engineHeader || "azure-neural");
+                setActiveEngine(engineHeader);
                 if (analyser) {
                   startAnalyserMeter(analyser, gen);
                 } else {
@@ -499,9 +645,30 @@ export function useVoiceEngine() {
             });
             return;
           }
+
+          // Edge TTS returned graceful JSON fallback — keep error handling transparent
+          const json = (await res.json().catch(() => null)) as {
+            edgeError?: boolean;
+            fallbackReason?: string;
+          } | null;
+          if (json?.edgeError) {
+            setVoiceError(
+              opts.lang === "BN"
+                ? "Edge TTS সাময়িকভাবে ব্যস্ত, অফলাইন নারী কণ্ঠ ব্যবহার করা হচ্ছে।"
+                : opts.lang === "AR"
+                ? "خدمة Edge TTS غير متاحة مؤقتاً، يتم استخدام صوت نسائي محلي."
+                : "Edge TTS temporarily unavailable — using offline female voice fallback."
+            );
+          }
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") return;
-          // Graceful fallback to offline female TTS
+          setVoiceError(
+            opts.lang === "BN"
+              ? "Edge TTS সংযোগ ব্যর্থ হয়েছে, অফলাইন নারী কণ্ঠে বাজানো হচ্ছে।"
+              : opts.lang === "AR"
+              ? "تعذر الاتصال بـ Edge TTS، يتم استخدام الصوت المحلي."
+              : "Edge TTS connection failed — falling back to offline female voice."
+          );
         } finally {
           if (abortControllerRef.current === ac) abortControllerRef.current = null;
         }
@@ -527,7 +694,6 @@ export function useVoiceEngine() {
     [muted, playSingleUtterance, stopSpeaking]
   );
 
-  // Sentence-level streaming TTS queue (starts speaking sentence 1 while sentence 2 streams!)
   const pumpQueue = useCallback(
     async (gen: number) => {
       if (queueRunningRef.current) return;
@@ -551,9 +717,7 @@ export function useVoiceEngine() {
   const enqueueSpeech = useCallback(
     (text: string, opts: SpeakOptions, reset = false) => {
       if (muted || !text.trim() || typeof window === "undefined") return;
-      if (reset) {
-        stopSpeaking();
-      }
+      if (reset) stopSpeaking();
       const gen = playbackGenRef.current;
       queueRef.current.push({ text: text.trim(), opts });
       void pumpQueue(gen);
@@ -561,12 +725,12 @@ export function useVoiceEngine() {
     [muted, pumpQueue, stopSpeaking]
   );
 
-  // Real-time Gemini Live API (gemini-4-live) 24kHz PCM streaming turn
+  // Kept for backward compatibility with existing ChatVoiceModal prop contract
   const speakWithGeminiLive = useCallback(
     async (params: {
       characterId: CharacterId;
       message: string;
-      lang: "BN" | "EN";
+      lang: AppLanguage;
       emotion: string;
       memories: string[];
       onTranscript?: (delta: string) => void;
@@ -577,7 +741,6 @@ export function useVoiceEngine() {
       const gen = playbackGenRef.current;
       const ac = new AbortController();
       abortControllerRef.current = ac;
-
       const liveAudio = ensureLiveCtx();
       let fullText = "";
 
@@ -637,9 +800,8 @@ export function useVoiceEngine() {
             } catch {
               continue;
             }
-
             if (event.type === "error") {
-              return { ok: false, text: fullText, error: event.error || "Gemini Live error." };
+              return { ok: false, text: fullText, error: event.error || "Live error." };
             }
             if ((event.type === "transcript" || event.type === "text") && event.text) {
               fullText += event.text;
@@ -670,7 +832,6 @@ export function useVoiceEngine() {
           }
         }
 
-        // Wait cleanly until the last scheduled PCM chunk finishes playing
         if (liveAudio && playbackGenRef.current === gen) {
           const remainingMs = Math.max(
             0,
@@ -703,7 +864,7 @@ export function useVoiceEngine() {
         return {
           ok: false,
           text: fullText,
-          error: err instanceof Error ? err.message : "Gemini Live connection error.",
+          error: err instanceof Error ? err.message : "Live connection error.",
         };
       } finally {
         if (abortControllerRef.current === ac) abortControllerRef.current = null;
@@ -711,6 +872,21 @@ export function useVoiceEngine() {
     },
     [ensureLiveCtx, muted, startAnalyserMeter, stopSpeaking]
   );
+
+  // Stop & release active MediaRecorder cleanly
+  const stopRecorder = useCallback((discard = false) => {
+    discardChunkRef.current = discard;
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    speechStartedRef.current = false;
+  }, []);
 
   const stopMicMonitor = useCallback(() => {
     if (vadRafRef.current !== null) {
@@ -726,85 +902,291 @@ export function useVoiceEngine() {
       micCtxRef.current = null;
     }
     vadSpeechFramesRef.current = 0;
+    speechStartedRef.current = false;
     setMicLevel(0);
     setVadDetected(false);
   }, []);
 
-  // Real-time Microphone Capture + Echo Cancellation + Noise Suppression + VAD Barge-In
-  const startMicMonitor = useCallback(async () => {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return false;
-    if (micStreamRef.current) return true;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
-      });
-      micStreamRef.current = stream;
-      const ctx = new AudioContext();
-      micCtxRef.current = ctx;
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.55;
-      source.connect(analyser);
-
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      let lastUiUpdate = 0;
-
-      const tick = () => {
-        if (!micStreamRef.current) return;
-        analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) {
-          const v = (data[i] - 128) / 128;
-          sum += v * v;
+  // Upload recorded audio segment to OpenAI Whisper API (/api/stt)
+  const transcribeWithWhisper = useCallback(
+    async (blob: Blob, lang: AppLanguage): Promise<{ text: string; missingKey?: boolean }> => {
+      if (blob.size < 600) return { text: "" };
+      whisperBusyRef.current = true;
+      setIsTranscribing(true);
+      setTranscript(
+        lang === "BN"
+          ? "Whisper কথা লিখছে..."
+          : lang === "AR"
+          ? "جارٍ تحويل الصوت إلى نص..."
+          : "Transcribing with Whisper..."
+      );
+      try {
+        const fd = new FormData();
+        fd.append("audio", blob, "speech.webm");
+        fd.append("language", lang);
+        const res = await fetch("/api/stt", {
+          method: "POST",
+          body: fd,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          text?: string;
+          error?: string;
+          code?: string;
+        };
+        if (!res.ok) {
+          if (data.code === "MISSING_OPENAI_KEY") {
+            setWhisperConfigured(false);
+            setVoiceError(
+              lang === "BN"
+                ? "Whisper STT-এর জন্য সার্ভারে OPENAI_API_KEY সেট করা নেই। ব্রাউজার ভয়েস ফলব্যাক ব্যবহার হচ্ছে।"
+                : lang === "AR"
+                ? "مفتاح OPENAI_API_KEY غير مضبوط على الخادم لتشغيل Whisper."
+                : "OPENAI_API_KEY is not configured on the server for Whisper STT."
+            );
+            return { text: "", missingKey: true };
+          }
+          setVoiceError(data.error || "Whisper STT error.");
+          return { text: "" };
         }
-        const rms = Math.sqrt(sum / data.length);
-        const pct = Math.min(100, Math.round(rms * 320));
-        const speakingThreshold = isSpeakingRef.current ? 0.14 : 0.055;
-        const isVoice = rms > speakingThreshold;
+        return { text: (data.text || "").trim() };
+      } catch {
+        setVoiceError(
+          lang === "BN"
+            ? "Whisper সার্ভারে সংযোগ করা যায়নি।"
+            : "Could not reach Whisper STT endpoint."
+        );
+        return { text: "" };
+      } finally {
+        whisperBusyRef.current = false;
+        setIsTranscribing(false);
+        setTranscript("");
+      }
+    },
+    []
+  );
 
-        if (isVoice) {
-          vadSpeechFramesRef.current += 1;
-        } else {
-          vadSpeechFramesRef.current = Math.max(0, vadSpeechFramesRef.current - 2);
-        }
+  // Start recording one utterance segment via MediaRecorder for OpenAI Whisper
+  const startWhisperSegment = useCallback(
+    (stream: MediaStream, continuous: boolean) => {
+      if (recorderRef.current || typeof MediaRecorder === "undefined") return;
+      const mimeType = pickRecorderMimeType();
+      let rec: MediaRecorder;
+      try {
+        rec = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+      } catch {
+        setVoiceError("Audio recording is not supported on this browser.");
+        return;
+      }
 
-        // Barge-In Interruption: sustained speech while AI is talking interrupts AI immediately!
-        const now = performance.now();
-        if (
-          handsFreeRef.current &&
-          isSpeakingRef.current &&
-          vadSpeechFramesRef.current >= 12 &&
-          now - lastBargeInRef.current > 900
-        ) {
-          lastBargeInRef.current = now;
-          vadSpeechFramesRef.current = 0;
-          stopSpeaking();
-        }
+      recordedChunksRef.current = [];
+      recordingStartedAtRef.current = performance.now();
+      speechStartedRef.current = false;
+      discardChunkRef.current = false;
 
-        if (now - lastUiUpdate > 70) {
-          lastUiUpdate = now;
-          setMicLevel(pct);
-          setVadDetected(vadSpeechFramesRef.current >= 4);
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
         }
-        vadRafRef.current = requestAnimationFrame(tick);
       };
-      vadRafRef.current = requestAnimationFrame(tick);
-      return true;
-    } catch {
-      setVoiceError("Microphone permission denied or unavailable.");
-      return false;
-    }
-  }, [stopSpeaking]);
+
+      rec.onstop = () => {
+        const shouldDiscard = discardChunkRef.current;
+        const hadSpeech = speechStartedRef.current || !continuous;
+        const chunks = recordedChunksRef.current;
+        recordedChunksRef.current = [];
+        recorderRef.current = null;
+        speechStartedRef.current = false;
+
+        if (!shouldDiscard && hadSpeech && chunks.length > 0) {
+          const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+          void transcribeWithWhisper(blob, listenLangRef.current).then((res) => {
+            if (res.text && onFinalRef.current) {
+              onFinalRef.current(res.text);
+            }
+          });
+        }
+
+        // Seamlessly start next segment in Continuous Hands-Free Mode
+        if (continuous && handsFreeRef.current && micStreamRef.current && whisperModeRef.current) {
+          window.setTimeout(() => {
+            if (handsFreeRef.current && micStreamRef.current && whisperModeRef.current) {
+              startWhisperSegment(micStreamRef.current, true);
+            }
+          }, 180);
+        } else if (!continuous) {
+          setIsListening(false);
+        }
+      };
+
+      recorderRef.current = rec;
+      try {
+        rec.start(250);
+        setIsListening(true);
+        setSttEngine("whisper");
+      } catch {
+        recorderRef.current = null;
+        setIsListening(false);
+      }
+    },
+    [transcribeWithWhisper]
+  );
+
+  // Real-time Microphone Capture + Echo Cancellation + Noise Suppression + VAD Barge-In + Whisper Segmentation
+  const startMicMonitor = useCallback(
+    async (useWhisperSegments: boolean, continuous: boolean) => {
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setVoiceError("Microphone access is not available on this device/browser.");
+        return null;
+      }
+      let stream = micStreamRef.current;
+      if (!stream) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+              channelCount: 1,
+            },
+          });
+          micStreamRef.current = stream;
+        } catch {
+          setVoiceError(
+            listenLangRef.current === "BN"
+              ? "মাইক্রোফোনের অনুমতি দেওয়া হয়নি। ব্রাউজার সেটিংস থেকে মাইক চালু করুন।"
+              : listenLangRef.current === "AR"
+              ? "تم رفض إذن الميكروفون. يرجى السماح بالوصول إلى الميكروفون."
+              : "Microphone permission denied or unavailable."
+          );
+          return null;
+        }
+      }
+
+      if (!micCtxRef.current || micCtxRef.current.state === "closed") {
+        try {
+          const ctx = new AudioContext();
+          micCtxRef.current = ctx;
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.55;
+          source.connect(analyser);
+
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          let lastUiUpdate = 0;
+
+          const tick = () => {
+            if (!micStreamRef.current) return;
+            analyser.getByteTimeDomainData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) {
+              const v = (data[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / data.length);
+            const pct = Math.min(100, Math.round(rms * 320));
+            const speakingThreshold = isSpeakingRef.current ? 0.13 : 0.055;
+            const isVoice = rms > speakingThreshold;
+            const now = performance.now();
+
+            if (isVoice) {
+              vadSpeechFramesRef.current += 1;
+              if (vadSpeechFramesRef.current >= 4 && !whisperBusyRef.current) {
+                if (!speechStartedRef.current) {
+                  speechStartedRef.current = true;
+                }
+                lastVoiceAtRef.current = now;
+              }
+            } else {
+              vadSpeechFramesRef.current = Math.max(0, vadSpeechFramesRef.current - 2);
+            }
+
+            // Barge-In Interruption: user speaking while AI talks stops AI immediately!
+            if (
+              handsFreeRef.current &&
+              isSpeakingRef.current &&
+              vadSpeechFramesRef.current >= 10 &&
+              now - lastBargeInRef.current > 850
+            ) {
+              lastBargeInRef.current = now;
+              vadSpeechFramesRef.current = 0;
+              stopSpeaking();
+            }
+
+            // Whisper Continuous Hands-Free End-of-Utterance Detection
+            if (
+              whisperModeRef.current &&
+              handsFreeRef.current &&
+              recorderRef.current &&
+              recorderRef.current.state === "recording" &&
+              !whisperBusyRef.current
+            ) {
+              const elapsed = now - recordingStartedAtRef.current;
+              const silenceMs = now - lastVoiceAtRef.current;
+              if (
+                (speechStartedRef.current && silenceMs > 1150) ||
+                (speechStartedRef.current && elapsed > 18000)
+              ) {
+                const activeRec = recorderRef.current;
+                if (activeRec && activeRec.state === "recording") {
+                  try {
+                    activeRec.stop();
+                  } catch {
+                    // ignore
+                  }
+                }
+              } else if (!speechStartedRef.current && elapsed > 12000) {
+                // Periodically recycle silent buffer so memory stays tiny
+                discardChunkRef.current = true;
+                const activeRec = recorderRef.current;
+                if (activeRec && activeRec.state === "recording") {
+                  try {
+                    activeRec.stop();
+                  } catch {
+                    // ignore
+                  }
+                }
+              }
+            }
+
+            if (now - lastUiUpdate > 70) {
+              lastUiUpdate = now;
+              setMicLevel(pct);
+              setVadDetected(vadSpeechFramesRef.current >= 4);
+            }
+            vadRafRef.current = requestAnimationFrame(tick);
+          };
+          vadRafRef.current = requestAnimationFrame(tick);
+        } catch {
+          // AudioContext unavailable
+        }
+      }
+
+      if (useWhisperSegments) {
+        startWhisperSegment(stream, continuous);
+      }
+      return stream;
+    },
+    [startWhisperSegment, stopSpeaking]
+  );
 
   const stopListening = useCallback(() => {
+    const wasWhisperPushToTalk =
+      whisperModeRef.current && !handsFreeRef.current && Boolean(recorderRef.current);
+
     setHandsFreeActive(false);
     handsFreeRef.current = false;
+
+    if (wasWhisperPushToTalk) {
+      // Finalize and send recorded Push-to-Talk clip to Whisper!
+      speechStartedRef.current = true;
+      stopRecorder(false);
+    } else {
+      stopRecorder(true);
+    }
+
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -813,11 +1195,12 @@ export function useVoiceEngine() {
     recognitionRef.current = null;
     stopMicMonitor();
     setIsListening(false);
-  }, [stopMicMonitor]);
+    setSttEngine("idle");
+  }, [stopMicMonitor, stopRecorder]);
 
   const startListening = useCallback(
     (
-      lang: "BN" | "EN",
+      lang: AppLanguage,
       onFinal: (text: string) => void,
       options?: { continuous?: boolean; interruptNow?: boolean }
     ) => {
@@ -827,16 +1210,8 @@ export function useVoiceEngine() {
       }
       setVoiceError(null);
       setTranscript("");
-
-      const w = window as unknown as {
-        SpeechRecognition?: SpeechRecognitionCtor;
-        webkitSpeechRecognition?: SpeechRecognitionCtor;
-      };
-      const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-      if (!Ctor) {
-        setVoiceError("Voice recognition is not supported on this browser. Use Chrome or Android WebView.");
-        return;
-      }
+      listenLangRef.current = lang;
+      onFinalRef.current = onFinal;
 
       const wantContinuous = Boolean(options?.continuous);
       if (wantContinuous) {
@@ -844,7 +1219,43 @@ export function useVoiceEngine() {
         handsFreeRef.current = true;
       }
 
-      void startMicMonitor();
+      const isOnlineNet = typeof navigator === "undefined" || navigator.onLine;
+      const canUseWhisper =
+        whisperConfigured && isOnlineNet && typeof MediaRecorder !== "undefined";
+
+      // Primary STT Path: Real OpenAI Whisper API (/api/stt)
+      if (canUseWhisper) {
+        whisperModeRef.current = true;
+        void startMicMonitor(true, wantContinuous);
+        return;
+      }
+
+      // Honest Fallback when OPENAI_API_KEY is not configured or offline
+      whisperModeRef.current = false;
+      if (!whisperConfigured && isOnlineNet) {
+        setVoiceError(
+          lang === "BN"
+            ? "Whisper STT চালু করতে সার্ভারে OPENAI_API_KEY প্রয়োজন — আপাতত ব্রাউজার মাইক চালু আছে।"
+            : lang === "AR"
+            ? "يلزم ضبط OPENAI_API_KEY على الخادم لتشغيل Whisper — يتم استخدام ميكروفون المتصفح مؤقتاً."
+            : "OPENAI_API_KEY not set on server for Whisper — using browser mic fallback."
+        );
+      }
+
+      const w = window as unknown as {
+        SpeechRecognition?: SpeechRecognitionCtor;
+        webkitSpeechRecognition?: SpeechRecognitionCtor;
+      };
+      const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+      if (!Ctor) {
+        setVoiceError(
+          "Voice recognition requires OPENAI_API_KEY (Whisper) or Chrome/Android WebView."
+        );
+        return;
+      }
+
+      void startMicMonitor(false, wantContinuous);
+      setSttEngine("browser-fallback");
 
       const launchRecognition = () => {
         if (wantContinuous && !handsFreeRef.current) return;
@@ -854,7 +1265,7 @@ export function useVoiceEngine() {
           // ignore
         }
         const rec = new Ctor();
-        rec.lang = lang === "BN" ? "bn-BD" : "en-US";
+        rec.lang = getLanguageLocale(lang);
         rec.continuous = wantContinuous;
         rec.interimResults = true;
 
@@ -870,7 +1281,6 @@ export function useVoiceEngine() {
           const combined = (finalText || interim).trim();
           if (combined) {
             setTranscript(combined);
-            // Instant barge-in as soon as user starts articulating words while AI is speaking
             if (isSpeakingRef.current && combined.length >= 2) {
               stopSpeaking();
             }
@@ -892,18 +1302,19 @@ export function useVoiceEngine() {
               handsFreeRef.current = false;
               stopMicMonitor();
               setIsListening(false);
+              setSttEngine("idle");
             }
           }
         };
 
         rec.onend = () => {
           if (wantContinuous && handsFreeRef.current) {
-            // Auto-restart continuous listening seamlessly in Hands-Free Mode
             window.setTimeout(() => {
               if (handsFreeRef.current) launchRecognition();
             }, 260);
           } else {
             setIsListening(false);
+            setSttEngine("idle");
           }
         };
 
@@ -918,7 +1329,7 @@ export function useVoiceEngine() {
 
       launchRecognition();
     },
-    [startMicMonitor, stopMicMonitor, stopSpeaking]
+    [startMicMonitor, stopMicMonitor, stopSpeaking, whisperConfigured]
   );
 
   useEffect(() => {
@@ -934,20 +1345,52 @@ export function useVoiceEngine() {
     };
   }, [stopListening, stopSpeaking]);
 
+  // Background Voice / Lock-Screen MediaSession controls where Android permits
+  const updateMediaSession = useCallback(
+    (title: string, artist: string, artwork?: string) => {
+      if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist,
+          album: "AI Girlfriend Voice",
+          artwork: artwork
+            ? [{ src: artwork, sizes: "512x512", type: "image/png" }]
+            : undefined,
+        });
+        navigator.mediaSession.playbackState = isSpeaking ? "playing" : "paused";
+        navigator.mediaSession.setActionHandler("pause", () => stopSpeaking());
+        navigator.mediaSession.setActionHandler("stop", () => stopSpeaking());
+      } catch {
+        // unsupported on some browsers
+      }
+    },
+    [isSpeaking, stopSpeaking]
+  );
+
+  const supportsMediaSession =
+    typeof navigator !== "undefined" && "mediaSession" in navigator;
+
   const supportsSTT =
-    typeof window !== "undefined" &&
-    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+    whisperConfigured ||
+    (typeof window !== "undefined" &&
+      ("SpeechRecognition" in window || "webkitSpeechRecognition" in window));
 
   return {
     voices,
     isSpeaking,
     isListening,
+    isTranscribing,
     transcript,
     voiceError,
     muted,
     setMuted,
     supportsSTT,
+    supportsMediaSession,
+    updateMediaSession,
     activeEngine,
+    sttEngine,
+    whisperConfigured,
     interactionMode,
     setInteractionMode,
     handsFreeActive,

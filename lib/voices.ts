@@ -1,10 +1,11 @@
-import type { CharacterId } from "./types";
+import type { AppLanguage, CharacterId } from "./types";
 
 export interface CharacterVoiceProfile {
   id: CharacterId;
   gender: "female";
   azureBnVoice: string;
   azureEnVoice: string;
+  azureArVoice: string;
   azurePitch: string;
   azureRate: string;
   geminiVoice: string;
@@ -24,10 +25,10 @@ export interface CharacterVoiceProfile {
  * localStorage sanitization, and server TTS guards so NO male voice is ever played.
  */
 export const MALE_VOICE_BLOCKLIST =
-  /(?:^|[^a-z])(male|man|boy|masculine|baritone|bass|david|mark|george|daniel|ryan|guy|eric|andrew|steffan|roger|christopher|ravi|hemant|pradeep|bashkar|alex|fred|jorge|aaron|adam|arthur|brian|bruce|charles|chris|diego|edward|enrique|frank|gordon|henry|ian|jacob|james|jason|john|jonathan|joseph|josh|kevin|liam|lucas|luke|martin|matthew|michael|nathan|neil|nicholas|oliver|paul|peter|philip|richard|robert|sam|samuel|scott|sean|simon|stephen|thomas|tim|tom|tony|william|yuri|rishabh|arjun|amit|rohit|vikram|soumya|subrata|tarun|madhur|mohan|sagar|prabhat|valluvar|kunal|rahul|raj|deepak|reed|rocko|eddy|grandpa|albert|ralph|junior|boing|organ|zarvox|trinoids|deranged|hysterical|whisper|bad news|good news|bahh|bells|bubbles|cellos|jester|superstar|wobble)(?=neural|multilingual|online|hd|[^a-z]|$)/i;
+  /(?:^|[^a-z])(male|man|boy|masculine|baritone|bass|purush|david|mark|george|daniel|ryan|guy|eric|andrew|steffan|roger|christopher|ravi|hemant|pradeep|bashkar|alex|fred|jorge|aaron|adam|arthur|brian|bruce|charles|chris|diego|edward|enrique|frank|gordon|henry|ian|jacob|james|jason|john|jonathan|joseph|josh|kevin|liam|lucas|luke|martin|matthew|michael|nathan|neil|nicholas|oliver|paul|peter|philip|richard|robert|sam|samuel|scott|sean|simon|stephen|thomas|tim|tom|tony|william|yuri|rishabh|arjun|amit|rohit|vikram|soumya|subrata|tarun|madhur|mohan|sagar|prabhat|valluvar|kunal|rahul|raj|deepak|rohan|sumit|akash|anirban|sourav|arup|tanmoy|subho|koushik|bishal|bikash|abhishek|prashant|ankit|harish|mahesh|rajesh|suresh|ramesh|dinesh|ganesh|vijay|sanjay|manoj|vinod|anil|sunil|varun|kabir|neeraj|ashok|mukesh|rakesh|nitin|sachin|gaurav|pankaj|vivek|naveen|shakir|hamed|tarik|hamdan|ramy|fahed|bassel|omar|tamer|maged|maged|naayf|majed|reed|rocko|eddy|grandpa|albert|ralph|junior|boing|organ|zarvox|trinoids|deranged|hysterical|whisper|bad news|good news|bahh|bells|bubbles|cellos|jester|superstar|wobble)(?=neural|multilingual|online|hd|[^a-z]|$)|(?:^|[-_])(bnm|him|iom|iol|rjs|tpd|gbd|gbb|gbe|end|ene|tam|tem|gom|ind|arm)(?:[-_]|$)|(?:wavenet|standard|neural2)-(?:b|d|g|i|j)\b/i;
 
 export const KNOWN_FEMALE_VOICE_HINTS =
-  /(?:^|[^a-z])(female|woman|girl|nabanita|tanisha|tanishaa|swara|neerja|jenny|aria|amber|sara|michelle|ava|emma|zira|samantha|victoria|karen|tessa|moira|serena|sonia|natasha|libby|ana|allison|amelie|audrey|catherine|chloe|claire|ellen|fiona|grace|hannah|helena|isabella|joanna|julia|kendra|kimberly|laura|leah|linda|lisa|lucy|marta|maya|melissa|monica|natalie|nina|nora|olivia|paula|rachel|rebecca|rosa|salli|sarah|sofia|susan|sylvia|tara|tina|veena|lekha|priya|shruti|kavya|ananya|meera|divya|kore|zephyr|callirrhoe|leda|aoede|shelley|sandy|flo|grandma|kathy)(?=neural|multilingual|online|hd|[^a-z]|$)/i;
+  /(?:^|[^a-z])(female|woman|girl|nari|mahila|nabanita|tanisha|tanishaa|swara|neerja|jenny|aria|amber|sara|michelle|ava|emma|zira|samantha|victoria|karen|tessa|moira|serena|sonia|natasha|libby|ana|allison|amelie|audrey|catherine|chloe|claire|ellen|fiona|grace|hannah|helena|isabella|joanna|julia|kendra|kimberly|laura|leah|linda|lisa|lucy|marta|maya|melissa|monica|natalie|nina|nora|olivia|paula|rachel|rebecca|rosa|salli|sarah|sofia|susan|sylvia|tara|tina|veena|lekha|priya|shruti|kavya|ananya|meera|divya|salma|zariyah|layla|fatima|noura|amal|rana|samira|zahra|yasmin|mariam|reem|hana|sana|laila|kore|zephyr|callirrhoe|leda|aoede|shelley|sandy|flo|grandma|kathy)(?=neural|multilingual|online|hd|[^a-z]|$)|(?:^|[-_])(bnf|bna|hif|sfg|iob|tpc|gba|fis|ena|enc|haf|hia|gbf|taf|tef|gof|inf|arf|ara)(?:[-_]|$)|(?:wavenet|standard|neural2)-(?:a|c|e|f|h)\b/i;
 
 export function isMaleVoiceName(name: string): boolean {
   if (!name) return false;
@@ -41,6 +42,11 @@ export function isKnownFemaleVoiceName(name: string): boolean {
   return KNOWN_FEMALE_VOICE_HINTS.test(name);
 }
 
+export function isNeutralBanglaVoiceName(name: string): boolean {
+  if (!name || isMaleVoiceName(name) || isKnownFemaleVoiceName(name)) return false;
+  return /google\s*বাংলা|bengali|bangla|\bbn[-_]/i.test(name);
+}
+
 export function clampNaturalSpeechRate(rate: number | undefined, fallback: number): number {
   if (typeof rate !== "number" || Number.isNaN(rate)) return fallback;
   return Math.min(1.0, Math.max(0.9, Number(rate.toFixed(2))));
@@ -48,7 +54,20 @@ export function clampNaturalSpeechRate(rate: number | undefined, fallback: numbe
 
 export function clampFemininePitch(pitch: number | undefined, fallback: number): number {
   if (typeof pitch !== "number" || Number.isNaN(pitch)) return fallback;
-  return Math.min(1.3, Math.max(0.98, Number(pitch.toFixed(2))));
+  return Math.min(1.3, Math.max(1.04, Number(pitch.toFixed(2))));
+}
+
+/**
+ * Clean emojis, markdown formatting, and URLs before TTS synthesis so
+ * Bengali/English female voices read smoothly with natural pauses.
+ */
+export function sanitizeTextForSpeech(text: string): string {
+  return String(text || "")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/[*_`~#<>]/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile> = {
@@ -57,6 +76,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile
     gender: "female",
     azureBnVoice: "bn-BD-NabanitaNeural",
     azureEnVoice: "en-US-JennyNeural",
+    azureArVoice: "ar-EG-SalmaNeural",
     azurePitch: "+2%",
     azureRate: "-6%",
     geminiVoice: "Kore", // Verified female
@@ -74,10 +94,11 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile
   emma: {
     id: "emma",
     gender: "female",
-    azureBnVoice: "bn-IN-TanishaaNeural",
+    azureBnVoice: "bn-BD-NabanitaNeural",
     azureEnVoice: "en-US-AriaNeural",
+    azureArVoice: "ar-SA-ZariyahNeural",
     azurePitch: "+6%",
-    azureRate: "-7%",
+    azureRate: "-6%",
     geminiVoice: "Zephyr", // Verified female
     geminiStyle:
       "Sweet, cute, deeply romantic, silky and affectionate close-mic female voice with shy soft laughter, tender whisper-warm phrasing, and natural loving pauses. Ideal for intimate headphone listening. NATURAL FEMALE VOICE ONLY, never male, never robotic. Speak softly at a warm pace (0.93x).",
@@ -95,6 +116,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile
     gender: "female",
     azureBnVoice: "bn-BD-NabanitaNeural",
     azureEnVoice: "en-US-AmberNeural",
+    azureArVoice: "ar-LB-LaylaNeural",
     azurePitch: "+7%",
     azureRate: "0%",
     geminiVoice: "Callirrhoe", // Verified female
@@ -112,8 +134,9 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile
   jin: {
     id: "jin",
     gender: "female",
-    azureBnVoice: "bn-IN-TanishaaNeural",
+    azureBnVoice: "bn-BD-NabanitaNeural",
     azureEnVoice: "en-US-SaraNeural",
+    azureArVoice: "ar-AE-FatimaNeural",
     azurePitch: "+4%",
     azureRate: "-8%",
     geminiVoice: "Leda", // Verified female
@@ -133,6 +156,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterId, CharacterVoiceProfile
     gender: "female",
     azureBnVoice: "bn-BD-NabanitaNeural",
     azureEnVoice: "en-US-MichelleNeural",
+    azureArVoice: "ar-EG-SalmaNeural",
     azurePitch: "+1%",
     azureRate: "-10%",
     geminiVoice: "Aoede", // Verified female
@@ -169,4 +193,27 @@ export function getAzureEmotionStyle(emotionId: string): string {
 
 export function getVoiceProfile(id: CharacterId): CharacterVoiceProfile {
   return CHARACTER_VOICE_PROFILES[id] ?? CHARACTER_VOICE_PROFILES.maya;
+}
+
+export function getLanguageLocale(lang: AppLanguage): string {
+  switch (lang) {
+    case "BN":
+      return "bn-BD";
+    case "AR":
+      return "ar-SA";
+    default:
+      return "en-US";
+  }
+}
+
+export function cycleAppLanguage(lang: AppLanguage): AppLanguage {
+  if (lang === "BN") return "EN";
+  if (lang === "EN") return "AR";
+  return "BN";
+}
+
+export function getLanguageLabel(lang: AppLanguage): string {
+  if (lang === "BN") return "বাংলা (BN)";
+  if (lang === "AR") return "العربية (AR)";
+  return "English (EN)";
 }

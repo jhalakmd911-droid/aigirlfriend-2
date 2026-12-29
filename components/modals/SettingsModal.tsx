@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  Check,
   CheckCircle2,
-  Copy,
-  Cpu,
   Database,
   Download,
-  Loader2,
+  Globe,
   Mic,
   RefreshCw,
   ShieldCheck,
@@ -17,7 +14,6 @@ import {
   Users,
   Volume2,
   X,
-  XCircle,
 } from "lucide-react";
 import {
   CHARACTERS,
@@ -25,12 +21,11 @@ import {
   getCharacterFaceStyle,
   importFullBackup,
 } from "@/lib/characters";
-import { getVoiceProfile } from "@/lib/voices";
-import { CHAT_PROVIDERS, PROVIDERS, getProviderMeta } from "@/lib/providers";
+import { getLanguageLabel, getVoiceProfile } from "@/lib/voices";
 import type {
+  AppLanguage,
   CharacterId,
   CharacterRuntimeSettings,
-  ProviderStatusInfo,
   SettingsTab,
 } from "@/lib/types";
 
@@ -53,6 +48,14 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+const VOICE_STYLE_PRESETS = [
+  { id: "soft", label: "Soft", pitch: 1.05, rate: 0.93 },
+  { id: "sweet", label: "Sweet", pitch: 1.12, rate: 0.94 },
+  { id: "cheerful", label: "Cheerful", pitch: 1.1, rate: 1.0 },
+  { id: "calm", label: "Calm", pitch: 1.0, rate: 0.9 },
+  { id: "warm", label: "Warm", pitch: 1.02, rate: 0.92 },
+];
+
 export default function SettingsModal({
   initialTab,
   activeCharId,
@@ -71,70 +74,11 @@ export default function SettingsModal({
   onResetAll,
   onClose,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [statuses, setStatuses] = useState<Record<string, ProviderStatusInfo>>({});
-  const [loadingStatus, setLoadingStatus] = useState(false);
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
+  const safeInitial: SettingsTab = initialTab === "providers" ? "voice" : initialTab;
+  const [tab, setTab] = useState<SettingsTab>(safeInitial);
+  const [voiceTargetId, setVoiceTargetId] = useState<CharacterId>(activeCharId);
   const [permState, setPermState] = useState<Record<string, string>>({});
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
-  const [copiedEnv, setCopiedEnv] = useState<string | null>(null);
-
-  const copyEnvName = async (envName: string) => {
-    try {
-      await navigator.clipboard.writeText(envName);
-      setCopiedEnv(envName);
-      setTimeout(() => setCopiedEnv((cur) => (cur === envName ? null : cur)), 1600);
-    } catch {
-      // clipboard blocked
-    }
-  };
-
-  const loadStatuses = async () => {
-    setLoadingStatus(true);
-    try {
-      const res = await fetch("/api/providers/status");
-      if (res.ok) {
-        const data = (await res.json()) as { providers: ProviderStatusInfo[] };
-        const map: Record<string, ProviderStatusInfo> = {};
-        for (const p of data.providers) map[p.id] = p;
-        setStatuses(map);
-      }
-    } catch {
-      // ignore offline fetch failure
-    } finally {
-      setLoadingStatus(false);
-    }
-  };
-
-  useEffect(() => {
-    if (tab === "providers") {
-      void loadStatuses();
-    }
-  }, [tab]);
-
-  const testProvider = async (id: string) => {
-    setTestingId(id);
-    try {
-      const res = await fetch("/api/providers/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerId: id }),
-      });
-      const data = (await res.json()) as { ok?: boolean; message?: string; latencyMs?: number };
-      setTestResults((prev) => ({
-        ...prev,
-        [id]: {
-          ok: Boolean(data.ok),
-          msg: data.latencyMs ? `${data.message} (${data.latencyMs}ms)` : data.message || "Done",
-        },
-      }));
-    } catch {
-      setTestResults((prev) => ({ ...prev, [id]: { ok: false, msg: "Network error" } }));
-    } finally {
-      setTestingId(null);
-    }
-  };
 
   const requestMic = async () => {
     try {
@@ -190,27 +134,25 @@ export default function SettingsModal({
     }
   };
 
-  const configuredCount = PROVIDERS.filter((p) => statuses[p.id]?.configured).length;
-
-  const tabs: { id: SettingsTab; label: string; icon: typeof Cpu }[] = [
-    { id: "providers", label: `API Manager (${PROVIDERS.length})`, icon: Cpu },
-    { id: "voice", label: "Voice Engine", icon: Mic },
+  const tabs: { id: SettingsTab; label: string; icon: typeof Mic }[] = [
+    { id: "voice", label: "Voice Settings", icon: Mic },
     { id: "characters", label: "Characters (5)", icon: Users },
     { id: "memory", label: "Backup", icon: Database },
     { id: "install", label: "Install App", icon: Smartphone },
     { id: "permissions", label: "Permissions", icon: ShieldCheck },
   ];
 
-  const activeSettings = allSettings[activeCharId];
+  const targetSettings = allSettings[voiceTargetId];
+  const targetChar = CHARACTERS.find((c) => c.id === voiceTargetId) ?? CHARACTERS[0];
 
   return (
     <div className="ui-modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings">
       <div className="ui-modal-sheet ui-modal-tall">
         <div className="ui-modal-head">
           <div>
-            <h3 className="ui-modal-title">Settings • Complete Control Center</h3>
+            <h3 className="ui-modal-title">Settings</h3>
             <p className="ui-modal-sub">
-              Network: {isOnlineNet ? "Online" : "Offline"} • Secure server-managed provider routing
+              {isOnlineNet ? "Online" : "Offline"} • Voice, Characters, Backup &amp; App Preferences
             </p>
           </div>
           <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
@@ -236,189 +178,142 @@ export default function SettingsModal({
         </div>
 
         <div className="ui-modal-scroll">
-          {tab === "providers" && (
-            <div className="ui-settings-section">
-              <div className="ui-info-banner">
-                <strong>নিরাপদ API Management (Server-side Secrets):</strong> সব গোপন API key
-                সার্ভারের <code>Settings &gt; Secrets</code> এ সেভ করা হয় (নামগুলো{" "}
-                <code>.env.example</code> এ আছে)—ব্রাউজার বা কোডের ভেতরে কখনো রাখা হয় না। সেভ করার
-                পর নিচে <strong>Refresh Status</strong> ও <strong>Test</strong> চাপলেই কাজ করবে।
-                <div className="ui-api-summary-row">
-                  <span className="ui-api-count-badge">
-                    {configuredCount} / {PROVIDERS.length} Configured
-                  </span>
-                  <button
-                    type="button"
-                    className="ui-chip-btn"
-                    onClick={() => void loadStatuses()}
-                    disabled={loadingStatus}
-                  >
-                    <RefreshCw size={12} className={loadingStatus ? "ui-spin" : ""} /> Refresh Status
-                  </button>
-                </div>
-              </div>
-
-              <h4 className="ui-subhead">Per-Character AI Routing</h4>
-              <div className="ui-routing-grid">
-                {CHARACTERS.map((c) => {
-                  const cs = allSettings[c.id];
-                  const meta = getProviderMeta(cs.provider);
-                  return (
-                    <div key={c.id} className="ui-routing-row">
-                      <span className="ui-routing-name" style={{ color: c.accent }}>
-                        {c.name} ({c.role})
-                      </span>
-                      <select
-                        className="ui-field"
-                        value={cs.provider}
-                        onChange={(e) => {
-                          const next = getProviderMeta(e.target.value);
-                          onUpdateCharSettings(c.id, { provider: next.id, model: next.defaultModel });
-                        }}
-                      >
-                        {CHAT_PROVIDERS.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        className="ui-field"
-                        value={cs.model}
-                        onChange={(e) => onUpdateCharSettings(c.id, { model: e.target.value })}
-                      >
-                        {meta.models.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <h4 className="ui-subhead">All {PROVIDERS.length} Supported AI & Voice Providers</h4>
-              <div className="ui-provider-list">
-                {PROVIDERS.map((p) => {
-                  const st = statuses[p.id];
-                  const tr = testResults[p.id];
-                  const envHint =
-                    p.id === "azure"
-                      ? "AZURE_SPEECH_KEY + AZURE_SPEECH_REGION"
-                      : p.id === "custom"
-                      ? "CUSTOM_AI_BASE_URL + CUSTOM_AI_API_KEY"
-                      : p.envVar;
-                  return (
-                    <div key={p.id} className="ui-provider-card">
-                      <div>
-                        <div className="ui-provider-title">
-                          <strong>{p.name}</strong>
-                          <span className="ui-cat-tag">
-                            {p.category === "voice" ? "VOICE" : "AI"}
-                          </span>
-                          <span className={`ui-status-tag ${st?.configured ? "is-on" : ""}`}>
-                            {st?.configured ? "Configured" : "Not set"}
-                          </span>
-                        </div>
-                        <p className="ui-muted-note">{p.description}</p>
-                        <div className="ui-env-copy-row">
-                          <code>{envHint}</code>
-                          <button
-                            type="button"
-                            className="ui-env-copy-btn"
-                            onClick={() => void copyEnvName(p.envVar)}
-                            title={`Copy ${p.envVar}`}
-                          >
-                            {copiedEnv === p.envVar ? (
-                              <>
-                                <Check size={10} /> Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={10} /> Copy Key Name
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        {tr && (
-                          <p className={`ui-test-msg ${tr.ok ? "is-ok" : "is-err"}`}>
-                            {tr.ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />} {tr.msg}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="ui-chip-btn"
-                        disabled={testingId === p.id}
-                        onClick={() => void testProvider(p.id)}
-                      >
-                        {testingId === p.id ? <Loader2 size={12} className="ui-spin" /> : "Test"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {tab === "voice" && (
             <div className="ui-settings-section">
               <div className="ui-info-banner">
-                Single-speaker coordinated voice pipeline: <strong>Azure Neural TTS</strong>{" "}
-                (<code>AZURE_SPEECH_KEY</code> + <code>AZURE_SPEECH_REGION</code>) →{" "}
-                <strong>Gemini 4 Live / 3.8 TTS</strong> (<code>GEMINI_API_KEY</code>) →{" "}
-                <strong>ElevenLabs</strong> (<code>ELEVENLABS_API_KEY</code>) →{" "}
-                <strong>Offline Female Device TTS</strong>. Only one engine plays at any moment.
+                প্রতিটি ক্যারেক্টারের জন্য আলাদা সফট ও ন্যাচারাল ফিমেল ভয়েস অটোমেটিক সেট করা আছে।
+                নিচ থেকে স্পিড, পিচ, ভাষা ও ভয়েস স্টাইল পছন্দমতো ঠিক করে নিতে পারবেন।
               </div>
+
+              <h4 className="ui-subhead">Choose Companion Voice</h4>
               <div className="ui-voice-profiles-grid">
                 {CHARACTERS.map((c) => {
                   const vp = getVoiceProfile(c.id);
+                  const selected = c.id === voiceTargetId;
                   return (
-                    <div key={c.id} className="ui-voice-profile-item">
-                      <strong>{c.name}</strong>
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`ui-voice-profile-item ${selected ? "is-selected" : ""}`}
+                      style={{
+                        textAlign: "left",
+                        cursor: "pointer",
+                        borderColor: selected ? c.accent : undefined,
+                        boxShadow: selected ? `0 0 14px ${c.accent}55` : undefined,
+                      }}
+                      onClick={() => setVoiceTargetId(c.id)}
+                    >
+                      <strong style={{ color: c.accent }}>{c.name}</strong>
                       <span>{vp.bnLabel}</span>
-                      <small>
-                        Azure: {vp.azureEnVoice} • Gemini: {vp.geminiVoice}
-                      </small>
-                    </div>
+                      <small>{getLanguageLabel(allSettings[c.id].language)}</small>
+                    </button>
                   );
                 })}
               </div>
+
+              <h4 className="ui-subhead">{targetChar.name} • Voice Style</h4>
+              <div className="ui-profile-actions">
+                {VOICE_STYLE_PRESETS.map((preset) => {
+                  const isCurrent =
+                    Math.abs(targetSettings.voicePitch - preset.pitch) < 0.025 &&
+                    Math.abs(targetSettings.voiceRate - preset.rate) < 0.025;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`ui-chip-btn ${isCurrent ? "is-active" : ""}`}
+                      style={
+                        isCurrent
+                          ? {
+                              borderColor: "#f472b6",
+                              background: "rgba(236, 72, 153, 0.28)",
+                              color: "#fff",
+                            }
+                          : undefined
+                      }
+                      onClick={() =>
+                        onUpdateCharSettings(voiceTargetId, {
+                          voicePitch: preset.pitch,
+                          voiceRate: preset.rate,
+                        })
+                      }
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="ui-form-grid">
                 <label className="ui-form-label">
-                  <span>Active Character Voice Speed ({activeSettings.voiceRate.toFixed(2)}x)</span>
+                  <span>Voice Speed ({targetSettings.voiceRate.toFixed(2)}x)</span>
                   <input
                     type="range"
-                    min="0.7"
-                    max="1.4"
-                    step="0.05"
-                    value={activeSettings.voiceRate}
+                    min="0.8"
+                    max="1.15"
+                    step="0.01"
+                    value={targetSettings.voiceRate}
                     onChange={(e) =>
-                      onUpdateCharSettings(activeCharId, { voiceRate: Number(e.target.value) })
+                      onUpdateCharSettings(voiceTargetId, { voiceRate: Number(e.target.value) })
                     }
                   />
                 </label>
+
                 <label className="ui-form-label">
-                  <span>Active Character Pitch ({activeSettings.voicePitch.toFixed(2)})</span>
+                  <span>Voice Pitch ({targetSettings.voicePitch.toFixed(2)})</span>
                   <input
                     type="range"
-                    min="0.7"
-                    max="1.5"
-                    step="0.05"
-                    value={activeSettings.voicePitch}
+                    min="0.85"
+                    max="1.3"
+                    step="0.02"
+                    value={targetSettings.voicePitch}
                     onChange={(e) =>
-                      onUpdateCharSettings(activeCharId, { voicePitch: Number(e.target.value) })
+                      onUpdateCharSettings(voiceTargetId, { voicePitch: Number(e.target.value) })
                     }
                   />
                 </label>
-                <label className="ui-form-label ui-span-2">
-                  <span>Device Voice ({voices.length} available)</span>
+
+                <label className="ui-form-label">
+                  <span>Preferred Language</span>
                   <select
                     className="ui-field"
-                    value={activeSettings.voiceName}
+                    value={targetSettings.language}
                     onChange={(e) =>
-                      onUpdateCharSettings(activeCharId, { voiceName: e.target.value })
+                      onUpdateCharSettings(voiceTargetId, {
+                        language: e.target.value as AppLanguage,
+                      })
+                    }
+                  >
+                    <option value="BN">বাংলা (Bengali)</option>
+                    <option value="EN">English</option>
+                    <option value="AR">العربية (Arabic)</option>
+                  </select>
+                </label>
+
+                <label className="ui-form-label">
+                  <span>Connection Mode</span>
+                  <button
+                    type="button"
+                    className="ui-chip-btn"
+                    style={{ height: 38, justifyContent: "center" }}
+                    onClick={() =>
+                      onUpdateCharSettings(voiceTargetId, {
+                        mode: targetSettings.mode === "online" ? "offline" : "online",
+                      })
+                    }
+                  >
+                    <Globe size={13} />{" "}
+                    {targetSettings.mode === "online" ? "Online (Smart HD)" : "Offline (Device)"}
+                  </button>
+                </label>
+
+                <label className="ui-form-label ui-span-2">
+                  <span>Device Female Voice ({voices.length} available)</span>
+                  <select
+                    className="ui-field"
+                    value={targetSettings.voiceName}
+                    onChange={(e) =>
+                      onUpdateCharSettings(voiceTargetId, { voiceName: e.target.value })
                     }
                   >
                     <option value="">Auto-select best female voice</option>
@@ -430,12 +325,13 @@ export default function SettingsModal({
                   </select>
                 </label>
               </div>
+
               <button
                 type="button"
                 className="ui-primary-btn"
-                onClick={() => onTestVoice(activeCharId)}
+                onClick={() => onTestVoice(voiceTargetId)}
               >
-                <Volume2 size={14} /> Test {activeCharId.toUpperCase()} Voice
+                <Volume2 size={14} /> Test {targetChar.name}&apos;s Voice
               </button>
             </div>
           )}
@@ -443,38 +339,42 @@ export default function SettingsModal({
           {tab === "characters" && (
             <div className="ui-settings-section">
               <div className="ui-provider-list">
-                {CHARACTERS.map((c) => (
-                  <div key={c.id} className="ui-provider-card">
-                    <div className="ui-modal-head-left">
-                      <div
-                        role="img"
-                        aria-label={c.name}
-                        className="ui-modal-avatar"
-                        style={{ ...getCharacterFaceStyle(c.id), borderColor: c.accent }}
-                      />
-                      <div>
-                        <strong>
-                          {c.name} ({c.bnName}) — {c.role}
-                        </strong>
-                        <p className="ui-muted-note">
-                          {messageCounts[c.id]} messages • {memoryCounts[c.id]} isolated memories •{" "}
-                          {allSettings[c.id].mode.toUpperCase()}
-                        </p>
+                {CHARACTERS.map((c) => {
+                  const cs = allSettings[c.id];
+                  return (
+                    <div key={c.id} className="ui-provider-card">
+                      <div className="ui-modal-head-left">
+                        <div
+                          role="img"
+                          aria-label={c.name}
+                          className="ui-modal-avatar"
+                          style={{ ...getCharacterFaceStyle(c.id), borderColor: c.accent }}
+                        />
+                        <div>
+                          <strong>
+                            {c.name} ({c.bnName}) — {c.role}
+                          </strong>
+                          <p className="ui-muted-note">
+                            {messageCounts[c.id]} messages • {memoryCounts[c.id]} memories •{" "}
+                            {getLanguageLabel(cs.language)} •{" "}
+                            {cs.mode === "online" ? "Online" : "Offline"}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        className="ui-chip-btn"
+                        onClick={() =>
+                          onUpdateCharSettings(c.id, {
+                            mode: cs.mode === "online" ? "offline" : "online",
+                          })
+                        }
+                      >
+                        {cs.mode === "online" ? "Online" : "Offline"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="ui-chip-btn"
-                      onClick={() =>
-                        onUpdateCharSettings(c.id, {
-                          mode: allSettings[c.id].mode === "online" ? "offline" : "online",
-                        })
-                      }
-                    >
-                      Toggle Mode
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -482,8 +382,8 @@ export default function SettingsModal({
           {tab === "memory" && (
             <div className="ui-settings-section">
               <p className="ui-muted-note">
-                Each character keeps its own strictly isolated database namespace on this device.
-                Export or restore a full JSON backup anytime.
+                Each companion keeps her own private chat &amp; memory on this device. Export or
+                restore a backup anytime.
               </p>
               <div className="ui-profile-actions">
                 <button type="button" className="ui-primary-btn" onClick={handleExport}>
@@ -491,7 +391,12 @@ export default function SettingsModal({
                 </button>
                 <label className="ui-chip-btn" style={{ cursor: "pointer" }}>
                   <Upload size={14} /> Restore Backup
-                  <input type="file" accept="application/json" hidden onChange={(e) => void handleImport(e)} />
+                  <input
+                    type="file"
+                    accept="application/json"
+                    hidden
+                    onChange={(e) => void handleImport(e)}
+                  />
                 </label>
                 <button type="button" className="ui-quick-chip is-danger" onClick={onResetAll}>
                   <RefreshCw size={12} /> Factory Reset All
@@ -504,16 +409,13 @@ export default function SettingsModal({
           {tab === "install" && (
             <div className="ui-settings-section">
               <div className="ui-info-banner">
-                <strong>Install on Android / Phone (PWA):</strong> This application is a standalone
-                Progressive Web App that installs directly to your Android home screen with offline
-                caching — no sideloaded APK risk needed. (Note: native Kotlin `.apk` compilation and
-                rigged skeletal 3D FBX/GLB assets require an external Android Studio / Blender build
-                pipeline.)
+                <strong>Install on Your Phone:</strong> Add this app directly to your home screen
+                for a full-screen, smooth experience with offline support.
               </div>
 
               {isInstalled ? (
                 <p className="ui-test-msg is-ok">
-                  <CheckCircle2 size={14} /> Already running as an installed standalone app.
+                  <CheckCircle2 size={14} /> Already running as an installed app.
                 </p>
               ) : isInstallable ? (
                 <button type="button" className="ui-primary-btn" onClick={() => void onInstallApp()}>
@@ -521,7 +423,8 @@ export default function SettingsModal({
                 </button>
               ) : isIOS ? (
                 <p className="ui-muted-note">
-                  On iPhone/iPad Safari: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.
+                  On iPhone/iPad Safari: tap <strong>Share</strong> →{" "}
+                  <strong>Add to Home Screen</strong>.
                 </p>
               ) : (
                 <p className="ui-muted-note">
@@ -539,7 +442,8 @@ export default function SettingsModal({
                   <div>
                     <strong>Microphone</strong>
                     <p className="ui-muted-note">
-                      Required for Bengali/English Voice Chat & Call. Status: {permState.mic || "Tap to check"}
+                      Required for Bengali/English/Arabic Voice Chat &amp; Call. Status:{" "}
+                      {permState.mic || "Tap to check"}
                     </p>
                   </div>
                   <button type="button" className="ui-chip-btn" onClick={() => void requestMic()}>
@@ -561,17 +465,25 @@ export default function SettingsModal({
                   <div>
                     <strong>Notifications</strong>
                     <p className="ui-muted-note">
-                      Reminders & updates. Status: {permState.notify || (typeof Notification !== "undefined" ? Notification.permission : "Unsupported")}
+                      Reminders &amp; updates. Status:{" "}
+                      {permState.notify ||
+                        (typeof Notification !== "undefined"
+                          ? Notification.permission
+                          : "Unsupported")}
                     </p>
                   </div>
-                  <button type="button" className="ui-chip-btn" onClick={() => void requestNotify()}>
+                  <button
+                    type="button"
+                    className="ui-chip-btn"
+                    onClick={() => void requestNotify()}
+                  >
                     Request
                   </button>
                 </div>
               </div>
               <p className="ui-muted-note">
-                AI Girlfriend • Super AI Companion v2.0 — 5 Independent Characters (Lily, Emma, Jan,
-                Jin, Maya).
+                AI Girlfriend • Super AI Companion — 5 Independent Companions (Lily, Emma, Jan, Jin,
+                Maya).
               </p>
             </div>
           )}

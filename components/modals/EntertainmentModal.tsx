@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, Upload, Volume2, X } from "lucide-react";
 import { GALLERY_PHOTOS, loadGameScore, saveGameScore } from "@/lib/characters";
-import type { CharacterConfig } from "@/lib/types";
+import type { AppLanguage, CharacterConfig } from "@/lib/types";
 
 type EntertainmentKind = "game" | "learn" | "songs" | "story" | "photo" | "video";
 
 interface EntertainmentModalProps {
   kind: EntertainmentKind;
   character: CharacterConfig;
-  language: "BN" | "EN";
+  language: AppLanguage;
   onSpeak: (text: string) => void;
   onStopSpeak: () => void;
   onClose: () => void;
